@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Hypriv 1.0.0 Release, OU=Release Signing, O=Buwrt, L=NA, ST=NA, C=US
+Signer #1 certificate SHA-256 digest: 77feee287ecf4aca05bba4f6de760f1402c1361a41abd34a5d592c30c4565914
+Signer #1 certificate SHA-1 digest: 2314bbb71bceb040e00ac950f80261444db96518
+Signer #1 certificate MD5 digest: 9ecaec92eb6c6fbadb06008064e4b5dc
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 2213a5308f923c04dba8472e3a0f4b7faa6dfd7e2cd7a5f7f11d206592ca2104
+Signer #1 public key SHA-1 digest: 52c016d3b13e8d55a27747e4d49b81377b6df03d
+Signer #1 public key MD5 digest: 6df8525753e3ad18143bcbe0fa10c5ec

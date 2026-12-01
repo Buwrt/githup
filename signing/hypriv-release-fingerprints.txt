@@ -1,0 +1,14 @@
+# Hypriv 1.0.0 Release signing certificate (PUBLIC KEY ONLY)
+# Generated: 2026-12-01T01:36:36Z
+# Validity: 36500 days from generation
+
+## SHA-256 (APK signing certificate)
+sha256 Fingerprint=77:FE:EE:28:7E:CF:4A:CA:05:BB:A4:F6:DE:76:0F:14:02:C1:36:1A:41:AB:D3:4A:5D:59:2C:30:C4:56:59:14
+
+## SHA-1
+sha1 Fingerprint=23:14:BB:B7:1B:CE:B0:40:E0:0A:C9:50:F8:02:61:44:4D:B9:65:18
+
+## Subject / validity
+subject=C = US, ST = NA, L = NA, O = Buwrt, OU = Release Signing, CN = Hypriv 1.0.0 Release
+notBefore=Dec  1 01:36:35 2026 GMT
+notAfter=Nov  7 01:36:35 2126 GMT
