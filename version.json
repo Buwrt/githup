@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.20/githup-v1.2.20.apk",
   "name": "githup v1.2.20",
   "published": "2026-11-10",
-  "size": 1336583,
-  "sha256": "bb39635359522dbb1d7a63d185dcf7b4b88148ae9f1c24101e85c3b5d2dbb82c",
+  "size": 1338123,
+  "sha256": "b8b3eae92399ef50addf4fc0cdec5bbd5ac4f26c5a88493e8c04235173e2f15f",
   "src_sha256": "b2248213dc753c291b848ddee9542fa2cfbcc71bb9fd608853f7ed13c2064791",
-  "notes": "githup v1.2.20；Actions 日志：全屏面板为 GitHub 官网式分组视图（##[group] 折叠、剥时间戳、全局行号、✓ 状态与耗时、步骤清单、注解汇总、全部展开/收起、搜索/复制/刷新）；运行详情页每个步骤现可就地展开显示带行号的日志行，作业卡片「展开步骤日志」给出整份日志的官网式分组全量视图（默认全展开＝整体查看）；lg2 样式全局注入一次，面板与详情页共用；官方签名；versionCode 1002020。",
+  "notes": "githup v1.2.20；修复「拉取请求页列表为空但 tab 角标仍挂数字」：角标按当前筛选档位显示（待处理=open、已完成=总数-open、全部=总数），计数按 60 秒 TTL 真正重数并同时数全部 PR；PR 空态补真实总数说明与「查看全部 / 查看已完成」一键切档；官方签名；versionCode 1002020。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }
