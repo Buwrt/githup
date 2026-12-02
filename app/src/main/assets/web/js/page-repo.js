@@ -27,7 +27,12 @@
      主动点的要滚到可见，被动刷新的则一步都不能挪。 */
   var state = { repo: null, starred: false, watching: false, ref: null, tabX: Object.create(null), navTo: null,
                 /* 已数出来的未关闭 PR 数：null=还没数，>=0=数到了，-1=没数出来 */
-                pullCount: null, pullKey: null };
+                pullCount: null, pullKey: null,
+                /* AJ26：PR 总数（open+closed）与计数时间戳。
+                   以前 pullCount 一旦赋值就再也不重数，注释写的「60 秒内只数一次」
+                   实际成了「每个仓库会话只数一次」—— PR 被关闭后角标会长期停在旧值，
+                   而列表每次都是实时查询，于是出现「列表空、角标还挂 1」。 */
+                pullTotal: null, pullAt: 0 };
   var TABX_KEY = 'repoTabX', tabxTimer = 0;
   /* 程序设置横向位置的痕迹。
    *
@@ -111,7 +116,7 @@
         refreshFlags(repo, host);
         // 渲染用的是这一份，设置页里的切换就拿它当基准
         if (tab === 'settings') latest = repo;
-        syncPullCount(host, repo);
+        syncPullCount(host, repo, tab, ctx);
       };
 
       /*
@@ -124,26 +129,39 @@
       /* 用函数声明而不是 var —— paint 可能在下面这一行赋值之前
          就被调用（有缓存时先拿缓存画第一遍），var 提升只提到 undefined，
          那时调用会直接抛错；函数声明是整体提升，什么时候调都安全。 */
-      function syncPullCount(host, repo) {
+      function syncPullCount(host, repo, tab, ctx) {
         var full = repo.full_name;
         if (!full) return;
-        if (state.pullKey !== full) { state.pullCount = null; state.pullKey = full; }
-        if (state.pullCount === null || state.pullCount === undefined) {
-          countOpenPulls(full).then(function (n) {
-            // 页面已经切到别的仓库了：这次结果作废，别改到人家的标签上
-            if (state.repo !== repo || state.pullKey !== full) return;
-            state.pullCount = n;
-            setCnt(host, 'cnt-issues', issueCount(repo));
-            setCnt(host, 'cnt-pulls', n);
-          })['catch'](function () {
-            if (state.repo !== repo || state.pullKey !== full) return;
-            state.pullCount = -1;   // 数不出来：议题数退回用 open_issues_count
-            setCnt(host, 'cnt-issues', issueCount(repo));
-          });
+        if (state.pullKey !== full) {
+          state.pullCount = null; state.pullTotal = null;
+          state.pullAt = 0; state.pullKey = full;
+        }
+        /* AJ26：真正实现注释里承诺的「60 秒内只数一次」。
+           旧代码只要 pullCount 非 null 就永远走 else 分支贴旧值，
+           仓库里 PR 被关闭/合并后角标不会跟着变。 */
+        var stale = state.pullCount === null || state.pullCount === undefined
+          || (Date.now() - (state.pullAt || 0) > 60000);
+        if (stale) {
+          Promise.all([countPulls(full, 'open'), countPulls(full, 'all')])
+            .then(function (ns) {
+              // 页面已经切到别的仓库了：这次结果作废，别改到人家的标签上
+              if (state.repo !== repo || state.pullKey !== full) return;
+              state.pullCount = ns[0];
+              state.pullTotal = ns[1];
+              state.pullAt = Date.now();
+              setCnt(host, 'cnt-issues', issueCount(repo));
+              setCnt(host, 'cnt-pulls', pullBadge(tab, ctx));
+            })['catch'](function () {
+              if (state.repo !== repo || state.pullKey !== full) return;
+              state.pullCount = -1;   // 数不出来：议题数退回用 open_issues_count
+              state.pullTotal = null;
+              state.pullAt = Date.now();   // 失败也冷却，免得切 tab 反复打接口
+              setCnt(host, 'cnt-issues', issueCount(repo));
+              setCnt(host, 'cnt-pulls', 0);
+            });
         } else {
-          // 已经数过了（切 tab 重绘）：直接把数贴回新画的标签上
           setCnt(host, 'cnt-issues', issueCount(repo));
-          setCnt(host, 'cnt-pulls', state.pullCount > 0 ? state.pullCount : 0);
+          setCnt(host, 'cnt-pulls', pullBadge(tab, ctx));
         }
       };
 
@@ -178,7 +196,7 @@
    * 仓库 PR 越多差得越多；而拉取请求那一栏又一直空着没有数。
    *
    * 仓库对象里并没有单独的「PR 数」字段，想分开只能自己数：
-   *   拉取请求数 = 单独去数 PR（下面的 countOpenPulls）
+   *   拉取请求数 = 单独去数 PR（下面的 countPulls）
    *   议题数     = open_issues_count - 拉取请求数
    */
 
@@ -194,24 +212,39 @@
   }
 
   /**
-   * 数一个仓库有多少个未关闭的拉取请求。
-   *
-   * 只取 1 条（per_page=1），再看响应头 Link 里 rel="last" 指向第几页 ——
-   * 那个页码就是总条数。这样不管仓库有 3 个 PR 还是 3000 个，
-   * 都只花一个来回、只传回一个对象。
+   * 从 per_page=1 的响应里读出总条数：Link 里 rel="last" 的页码，
+   * 没有 last 就数本页条数。一个来回、只传回一个对象。
    */
-  function countOpenPulls(fullName) {
+  function pullTotalFrom(r) {
+    var last = r && r.link && r.link.last;
+    if (last) {
+      var m = last.match(/[?&]page=(\d+)/);
+      if (m) return parseInt(m[1], 10) || 0;
+    }
+    return (r && r.data && r.data.length) || 0;
+  }
+
+  /** 按 state 数 PR：open / closed / all，都只取 1 条 */
+  function countPulls(fullName, st) {
     return window.API.get('/repos/' + fullName + '/pulls',
-      { state: 'open', per_page: 1 }, { cache: 60000 })
-      .then(function (r) {
-        var last = r.link && r.link.last;
-        if (last) {
-          var m = last.match(/[?&]page=(\d+)/);
-          if (m) return parseInt(m[1], 10) || 0;
-        }
-        // 没有 last 说明总共就一页，数一下这一页里有几条
-        return (r.data && r.data.length) || 0;
-      });
+      { state: st, per_page: 1 }, { cache: 60000 }).then(pullTotalFrom);
+  }
+
+  /**
+   * tab 上那个角标按**当前筛选档位**显示，和列表口径一致：
+   *   待处理 → open 数；已完成 → total-open；全部 → total
+   * 别的 tab 仍显示 open 数，保持原语义；total 还没回来时退回 open 数，
+   * 数到后再由 setCnt 刷新，不会出现「列表 0 条、角标 1」的错位。
+   */
+  function pullBadge(tab, ctx) {
+    var o = state.pullCount > 0 ? state.pullCount : 0;
+    if (tab !== 'pulls' || !ctx || !ctx.query) return o;
+    var st = ctx.query.state || 'open';
+    if (st === 'open' || state.pullTotal === null || state.pullTotal === undefined
+        || state.pullTotal < 0) return o;
+    if (st === 'all') return state.pullTotal;
+    var c = state.pullTotal - o;
+    return c > 0 ? c : 0;
   }
 
   /** 计数小标签：数为 0 时整个藏起来，免得挂一个空气泡 */
@@ -281,7 +314,7 @@
         /* 议题：open_issues_count 里混着 PR，减掉才是真的；
            拉取请求：以前这一栏一个数都没有，现在补上数出来的 PR 数。 */
         if (t.key === 'issues') cnt = cntHtml('cnt-issues', issueCount(repo));
-        else if (t.key === 'pulls') cnt = cntHtml('cnt-pulls', state.pullCount || 0);
+        else if (t.key === 'pulls') cnt = cntHtml('cnt-pulls', pullBadge(tab, ctx));
         return '<button data-t="' + t.key + '" class="' + (activeTab === t.key ? 'active' : '') + '">' +
           window.icon(t.icon, 15) + '<span>' + t.label + '</span>' + cnt + '</button>';
       }).join('') + '</div>';
@@ -1777,6 +1810,56 @@
    * isPR=false 走 /issues 接口，需要过滤掉 pull_request（/issues 会把 PR 也带回来）；
    * isPR=true 走 /pulls 接口，返回的全是 PR，不过滤。
    */
+  /**
+   * PR 列表空态的「其实有，只是不在这个档位」提示。
+   * 只查一次 state=all&per_page=1，用 Link 头拿总数；DOM 若已被下一次
+   * render 换掉就什么都不做。UI.empty 的 desc 会转义，所以提示用
+   * appendChild 挂 DOM，不塞 HTML 字符串。
+   */
+  function prEmptyHint(b, repo, ctx) {
+    var cur = (ctx && ctx.query && ctx.query.state) || 'open';
+    if (cur === 'all') return;                 // 已经是「全部」还空 = 真没有
+    var hint = document.createElement('div');
+    hint.className = 'pr-empty-hint';
+    hint.style.cssText = 'padding:0 16px 14px;text-align:center;font-size:12px;' +
+      'color:var(--fg-muted);line-height:1.6';
+    hint.textContent = '';   // 没结果就不留痕，避免闪一句「正在检查」
+    b.appendChild(hint);
+    window.API.get('/repos/' + repo.full_name + '/pulls',
+      { state: 'all', per_page: 1 }, { cache: 30000 }).then(function (r) {
+      var total = pullTotalFrom(r);
+      if (!total || !b.contains(hint)) return;
+      var open = state.pullCount > 0 ? state.pullCount : 0;
+      var closed = total - open;
+      var bits = [];
+      if (open > 0) bits.push(window.I18n.t('待处理 ') + open);
+      if (closed > 0) bits.push(window.I18n.t('已完成 ') + closed);
+      hint.innerHTML = '';
+      var line = document.createElement('div');
+      line.textContent = window.I18n.t('本仓库共有 ') + total +
+        window.I18n.t(' 条拉取请求') + (bits.length ? '（' + bits.join(' · ') + '）' : '') +
+        window.I18n.t('，当前筛选下没有可显示的。');
+      hint.appendChild(line);
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;justify-content:center;margin-top:9px;flex-wrap:wrap';
+      [['all', window.I18n.t('查看全部')], ['closed', window.I18n.t('查看已完成')]].forEach(function (x) {
+        var btn = document.createElement('button');
+        btn.className = 'btn sm';
+        btn.textContent = x[1];
+        btn.onclick = function () {
+          /* 只带 state：清掉标签/里程碑/指派等残留筛选，
+             否则切过去仍可能被旧条件过滤成空 */
+          var q = { state: x[0] };
+          window.Router.go('/' + repo.full_name + '/pulls?' + qs(q));
+        };
+        row.appendChild(btn);
+      });
+      hint.appendChild(row);
+    })['catch'](function () {
+      if (b.contains(hint)) hint.textContent = '';
+    });
+  }
+
   function issueListWithPaging(repo, ctx, box, listId, isPR) {
     var ep = '/repos/' + repo.full_name + (isPR ? '/pulls' : '/issues');
     var st = { page: 1, items: [], done: false, loading: false, autoFrom: 1, autoFill: 0 };
@@ -1822,6 +1905,10 @@
         b.innerHTML = isPR
           ? UI.empty('git-pull-request', window.I18n.t("没有符合条件的拉取请求"), '')
           : UI.empty('issue-opened', window.I18n.t("没有符合条件的议题"), window.I18n.t("试试切换筛选条件"));
+        /* AJ26：PR 列表空但本仓库其实有 PR（都已完成/已合并）时，
+           旧版只留一句「没有符合条件的」，看起来像页面坏了。
+           补一句真实总数，并给「查看全部 / 查看已完成」一键切换。 */
+        if (isPR) prEmptyHint(b, repo, ctx);
         teardownSentinel();
         return;
       }
