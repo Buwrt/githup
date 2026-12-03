@@ -306,7 +306,18 @@
       '<div class="repo-actions">' +
       '<button class="btn" id="btn-star">' + window.icon(state.starred ? 'star-fill' : 'star', 15) + '<span id="star-txt">Star</span></button>' +
       '<button class="btn" id="btn-watch">' + window.icon('eye', 15) + '<span id="watch-txt">关注</span></button>' +
-      '<button class="btn" id="btn-fork">' + window.icon('repo-forked', 15) + 'Fork</button>' +
+      /* AJ28：同一个位置、同一个 id，按仓库是不是「自己的原生 fork」变形。
+         非 fork / 别人的 fork / 没登录 / 没写权限 → 仍是原来的 Fork。
+         手动 clone 再 push 到自己账号的仓库没有 parent，GitHub 不认，
+         也保持 Fork —— 否则点了 merge-upstream 只会拿到 422。 */
+      (function () {
+        var si = syncForkInfo(repo);
+        return si
+          ? '<button class="btn" id="btn-fork" data-sync="1" title="' +
+              U.esc(window.I18n.t('从 ') + si.up + window.I18n.t(' 同步上游')) + '">' +
+              window.icon('sync', 15) + window.I18n.t('同步Fork') + '</button>'
+          : '<button class="btn" id="btn-fork">' + window.icon('repo-forked', 15) + 'Fork</button>';
+      })() +
       '</div>' +
       '</div>' +
       '<div class="tabs" id="rtabs">' + TABS.map(function (t) {
@@ -353,7 +364,10 @@
     });
     UI.$('#btn-star', host).onclick = function () { toggleStar(repo, host); };
     UI.$('#btn-watch', host).onclick = function () { toggleWatch(repo, host); };
-    UI.$('#btn-fork', host).onclick = function () { doFork(repo); };
+    UI.$('#btn-fork', host).onclick = function () {
+      var si = syncForkInfo(repo);
+      if (si) doSyncFork(repo, si); else doFork(repo);
+    };
   }
 
   /**
@@ -538,6 +552,80 @@
           setTimeout(function () { res(waitForkReady(fullName, tries + 1)); }, 2000);
         });
       });
+  }
+
+  /* ================= Sync fork（Fork 按钮变形后的动作） =================
+   *
+   * GitHub 官网的「Sync fork → 更新分支」走的就是 REST 的
+   *   POST /repos/{owner}/{repo}/merge-upstream   body: { branch }
+   * 它会把上游默认分支快进 / 合并进 fork 的对应分支，**不删除 fork 自己的提交**。
+   * 只有 GitHub 原生 fork（repo.fork + repo.parent）才有这个能力。
+   */
+
+  /** 返回同步所需信息，不是「自己的可写 fork」就返回 null。 */
+  function syncForkInfo(repo) {
+    if (!window.Session.isLogin) return null;
+    if (!repo || !repo.fork || !repo.parent || !repo.parent.full_name) return null;
+    if (!canPush(repo)) return null;
+    return {
+      up: repo.parent.full_name,
+      upBranch: repo.parent.default_branch || repo.default_branch || 'main',
+      branch: repo.default_branch || 'main'
+    };
+  }
+
+  /** 跨仓库 compare：base=上游，head=fork；behind_by 就是落后上游的提交数。 */
+  function forkComparePath(repo, info) {
+    var up = info.up.split('/'), me = repo.full_name.split('/');
+    return '/repos/' + repo.full_name + '/compare/' +
+      up[0] + ':' + info.upBranch + '...' + me[0] + ':' + info.branch;
+  }
+
+  function doSyncFork(repo, info) {
+    /* 先比一次进度，失败也照样能同步（只是不显示「落后 N 个」）。 */
+    UI.loading(true);
+    var cmp = window.API.get(forkComparePath(repo, info), null, { cache: 30000 })
+      .then(function (r) { return (r && r.data) || {}; })
+      .catch(function () { return {}; });
+    cmp.then(function (c) {
+      UI.loading(false);
+      var behind = (typeof c.behind_by === 'number') ? c.behind_by : null;
+      var desc = window.I18n.t('从上游 ') + info.up + window.I18n.t(' 同步到 ') +
+        repo.full_name + window.I18n.t(' 的 ') + info.branch + window.I18n.t(' 分支。') +
+        (behind === null ? window.I18n.t('正在比对上游进度；')
+          : behind > 0 ? window.I18n.t('当前落后上游 ') + behind + window.I18n.t(' 个提交；')
+          : window.I18n.t('当前分支已是最新；')) +
+        window.I18n.t('同步会在你的 fork 上生成一次合并提交，不会删除你自己的提交。');
+      return UI.confirm(window.I18n.t('同步 Fork'), desc, window.I18n.t('同步Fork'))
+        .then(function (ok) {
+          if (!ok) return;
+          UI.loading(true);
+          return window.API.post('/repos/' + repo.full_name + '/merge-upstream',
+            { branch: info.branch })
+            .then(function () {
+              UI.loading(false);
+              try { window.API.clearCache('/repos/' + repo.full_name); } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
+              UI.toast(window.I18n.t('已同步上游'));
+              window.Router.reload();
+            })
+            .catch(function (e) {
+              UI.loading(false);
+              var st = e && e.status;
+              var tip = st === 409
+                ? window.I18n.t('上游改动与你的提交冲突，请到网页端 Sync fork 按提示开 PR 解决；本按钮不会丢弃你的提交。')
+                : st === 403
+                ? window.I18n.t('令牌权限不足（需要 Contents 读写；上游若改动了 .github/workflows，还需 Workflows 读写），或分支受保护。')
+                : (st === 422 || st === 404)
+                ? window.I18n.t('GitHub 不认这是原生 Fork（可能是手动 clone 后导入的仓库），没有上游可同步。')
+                : ((e && e.message) || window.I18n.t('同步失败'));
+              UI.toast(window.I18n.t('同步失败：') + tip);
+            });
+        });
+    }).catch(function (e) {
+      UI.loading(false);
+      UI.toast(window.I18n.t('同步失败：') + ((e && e.message) || ''));
+    });
   }
 
   function doFork(repo) {
