@@ -306,18 +306,9 @@
       '<div class="repo-actions">' +
       '<button class="btn" id="btn-star">' + window.icon(state.starred ? 'star-fill' : 'star', 15) + '<span id="star-txt">Star</span></button>' +
       '<button class="btn" id="btn-watch">' + window.icon('eye', 15) + '<span id="watch-txt">关注</span></button>' +
-      /* AJ28：同一个位置、同一个 id，按仓库是不是「自己的原生 fork」变形。
-         非 fork / 别人的 fork / 没登录 / 没写权限 → 仍是原来的 Fork。
-         手动 clone 再 push 到自己账号的仓库没有 parent，GitHub 不认，
-         也保持 Fork —— 否则点了 merge-upstream 只会拿到 422。 */
-      (function () {
-        var si = syncForkInfo(repo);
-        return si
-          ? '<button class="btn" id="btn-fork" data-sync="1" title="' +
-              U.esc(window.I18n.t('从 ') + si.up + window.I18n.t(' 同步上游')) + '">' +
-              window.icon('sync', 15) + window.I18n.t('同步Fork') + '</button>'
-          : '<button class="btn" id="btn-fork">' + window.icon('repo-forked', 15) + 'Fork</button>';
-      })() +
+      /* Fork 按钮恒定：任何情况下都只创建 Fork，不随仓库类型变形。
+         同步上游的入口在 Code tab 文件列表上方的状态条（见 syncForkBannerHtml）。 */
+      '<button class="btn" id="btn-fork">' + window.icon('repo-forked', 15) + 'Fork</button>' +
       '</div>' +
       '</div>' +
       '<div class="tabs" id="rtabs">' + TABS.map(function (t) {
@@ -364,10 +355,7 @@
     });
     UI.$('#btn-star', host).onclick = function () { toggleStar(repo, host); };
     UI.$('#btn-watch', host).onclick = function () { toggleWatch(repo, host); };
-    UI.$('#btn-fork', host).onclick = function () {
-      var si = syncForkInfo(repo);
-      if (si) doSyncFork(repo, si); else doFork(repo);
-    };
+    UI.$('#btn-fork', host).onclick = function () { doFork(repo); };
   }
 
   /**
@@ -554,7 +542,7 @@
       });
   }
 
-  /* ================= Sync fork（Fork 按钮变形后的动作） =================
+  /* ================= Sync fork（Code tab 状态条触发的动作） ===============
    *
    * GitHub 官网的「Sync fork → 更新分支」走的就是 REST 的
    *   POST /repos/{owner}/{repo}/merge-upstream   body: { branch }
@@ -596,7 +584,7 @@
           : behind > 0 ? window.I18n.t('当前落后上游 ') + behind + window.I18n.t(' 个提交；')
           : window.I18n.t('当前分支已是最新；')) +
         window.I18n.t('同步会在你的 fork 上生成一次合并提交，不会删除你自己的提交。');
-      return UI.confirm(window.I18n.t('同步 Fork'), desc, window.I18n.t('同步Fork'))
+      return UI.confirm(window.I18n.t('同步上游'), desc, window.I18n.t('同步上游'))
         .then(function (ok) {
           if (!ok) return;
           UI.loading(true);
@@ -626,6 +614,40 @@
       UI.loading(false);
       UI.toast(window.I18n.t('同步失败：') + ((e && e.message) || ''));
     });
+  }
+
+  /* Code tab 文件列表上方的「落后上游」状态条：同步上游的唯一入口。
+     Fork 按钮保持恒定，不参与这个功能。只在「自己的可写原生 fork」上出现。 */
+  function syncForkBannerHtml(repo) {
+    if (!syncForkInfo(repo)) return '';
+    return '<div id="sync-fork-banner" style="margin:10px 12px;padding:10px 12px;' +
+      'border:1px dashed #0969da;border-radius:8px;background:rgba(9,105,218,.06);' +
+      'align-items:center;justify-content:space-between;gap:10px;font-size:13px;display:flex">' +
+      '<span>' + window.icon('sync', 14) +
+      '<span id="sync-fork-text">正在比对上游进度…</span></span>' +
+      '<button class="btn sm" id="btn-sync-upstream">同步上游</button>' +
+      '</div>';
+  }
+
+  function bindSyncForkBanner(repo, box) {
+    var banner = UI.$('#sync-fork-banner', box);
+    if (!banner) return;
+    var info = syncForkInfo(repo);
+    if (!info) {
+      if (banner.parentNode) banner.parentNode.removeChild(banner);
+      return;
+    }
+    var btn = UI.$('#btn-sync-upstream', box);
+    if (btn) btn.onclick = function () { doSyncFork(repo, info); };
+    var txt = UI.$('#sync-fork-text', box);
+    window.API.get(forkComparePath(repo, info), null, { cache: 30000 })
+      .then(function (r) {
+        var n = r && r.data && typeof r.data.behind_by === 'number' ? r.data.behind_by : null;
+        if (!txt) return;
+        txt.textContent = n === null ? '检查上游更新'
+          : n > 0 ? '此分支落后上游 ' + n + ' 个提交' : '当前分支已是最新';
+      })
+      .catch(function () { if (txt) txt.textContent = '检查上游更新'; });
   }
 
   function doFork(repo) {
@@ -809,7 +831,7 @@
         if (a.type === b.type) return a.name.localeCompare(b.name);
         return a.type === 'dir' ? -1 : 1;
       });
-      var html = '<div class="list" id="flist">' + entries.map(function (e, i) {
+      var html = (path ? '' : syncForkBannerHtml(repo)) + '<div class="list" id="flist">' + entries.map(function (e, i) {
         var isDir = e.type === 'dir';
         var sub = isDir ? '' : '<span class="fmeta">' + U.bytes(e.size) + '</span>';
         // 在子目录里，接口返回的 path 是相对当前目录的（GitHub 就是这个约定），
@@ -863,6 +885,7 @@
       }
 
       box.insertAdjacentHTML('beforeend', html);
+      bindSyncForkBanner(repo, box);
       window.bindRepoCards(box);
       /* 长按文件/文件夹弹出管理菜单（删除、重命名、下载…）。
          Release 列表早就有这套，文件列表却一直只绑了点击跳转 ——
