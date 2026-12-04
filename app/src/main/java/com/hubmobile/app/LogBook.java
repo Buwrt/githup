@@ -45,6 +45,10 @@ import java.util.Locale;
  *   文件名带日期。第二天第一次写日志时，老文件原样留在那儿（用户想看还能看），
  *   但新的一天从空白开始 —— 「今天出过什么问题」一打开就是干净的。
  *   同时**每两天自动清理一次**：只保留最近 2 天，更早的自动删掉。
+ *   一天一份（AJ-B）：公共目录里系统给重名文件加的 `(1)` / `(2) (1)`，
+ *   以及旧版 512KB 分卷 `-2` / `-3`，首次写日志时按日期前缀全部并进
+ *   `错误日志-YYYY-MM-DD.txt` 并删除多余条目，之后只往这一份追加。
+ *
  *   清理范围（AJ22 收窄）：**只清 `错误日志-*.txt`** —— App 私有的按天
  *   日志，以及下载过程中镜像到 `Download/githup/错误日志/` 下的同名日志。
  *   ⚠️ 明确不清：`错误日志导出-*.txt`（用户手动「保存到本地」的副本，
@@ -85,6 +89,10 @@ final class LogBook {
     /** 两次清理之间的间隔：48 小时。App 连着开几天不重启也会按时清 */
     private static final long CLEAN_INTERVAL_MS = KEEP_DAYS * 24L * 3600L * 1000L;
     private static volatile long sLastClean = 0L;
+    /* 同一天只归并一次：公共目录当天唯一条目 / 私有目录归并标记 */
+    private static volatile String sPublicDay = "";
+    private static volatile android.net.Uri sPublicItem = null;
+    private static volatile String sPrivateDay = "";
     /** 单个文件上限，超了另起一个（免一天写到几十兆） */
     private static final long MAX_BYTES = 512L * 1024L;
 
@@ -236,7 +244,7 @@ final class LogBook {
             File dir = logDir(ctx);
             if (dir == null) return;
             if (!dir.exists() && !dir.mkdirs()) return;
-            File f = rotateIfNeeded(todayFile(dir));
+            File f = consolidatePrivate(dir);
             FileOutputStream fos = null;
             try {
                 fos = new FileOutputStream(f, true);
@@ -295,8 +303,9 @@ final class LogBook {
             if (dir == null) return;
             if (!dir.exists() && !dir.mkdirs()) return;
 
-            File f = todayFile(dir);
-            f = rotateIfNeeded(f);   // 写满了就换下一个文件（必须接住返回值）
+            /* 一天只写一份：把 (1)/(2) (1)/-2 这些变体并进主文件，
+               不再按 512KB 分卷（散成一堆正是从这里开始的）。 */
+            File f = consolidatePrivate(dir);
 
             FileOutputStream fos = null;
             try {
@@ -337,7 +346,10 @@ final class LogBook {
     /** 追加一行到公共目录的当天日志；成功返回 true */
     private static boolean appendToPublic(Context ctx, String line) {
         try {
-            if (Build.VERSION.SDK_INT < 29) return appendToPublicLegacy(ctx, line);
+            if (Build.VERSION.SDK_INT < 29) {
+                ensureSinglePublicToday(ctx);   // 顺带把当天变体并成一份
+                return appendToPublicLegacy(ctx, line);
+            }
             return appendToPublicModern(ctx, line);
         } catch (Throwable t) {
             return false;
@@ -357,45 +369,22 @@ final class LogBook {
     private static boolean appendToPublicModern(Context ctx, String line) {
         android.content.ContentResolver cr = ctx.getContentResolver();
         if (cr == null) return false;
-        android.net.Uri parent = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-        String name = FILE_PREFIX + todayStr() + ".txt";
-
-        android.net.Uri item = findPublicToday(ctx);
-
-        android.content.ContentValues cv = new android.content.ContentValues();
-        cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
-        cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-        cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, PUBLIC_RELATIVE);
-        cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
-
-        if (item == null) {
-            item = cr.insert(parent, cv);
-            if (item == null) return false;
-        } else {
-            // 已有：标回 pending，免得别人读到写一半的内容
-            try { cr.update(item, cv, null, null); } catch (Throwable ignored) { }
-        }
-
+        /* 先归并：当天所有 (1)/(2) (1)/-2 变体合成唯一一条 */
+        android.net.Uri item = ensureSinglePublicToday(ctx);
+        if (item == null) return false;
+        byte[] old = readPublic(ctx, item);
         java.io.OutputStream os = null;
         try {
-            // 先读旧内容（刚新建的记录读出来是空的，正好）
-            byte[] old = readPublic(ctx, item);
             os = cr.openOutputStream(item, "wt");
             if (os == null) return false;
             if (old != null && old.length > 0) os.write(old);
             os.write(line.getBytes("UTF-8"));
             os.flush();
         } catch (Throwable t) {
+            /* 条目可能被系统/用户删掉，清缓存下次重新归并 */
+            sPublicDay = ""; sPublicItem = null;
             return false;
-        } finally {
-            close(os);
-        }
-
-        // 提交：这一步之后文件才在文件管理器里可见
-        android.content.ContentValues done = new android.content.ContentValues();
-        done.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
-        try { cr.update(item, done, null, null); } catch (Throwable ignored) { }
-
+        } finally { close(os); }
         return true;
     }
 
@@ -440,37 +429,143 @@ final class LogBook {
     }
 
     /**
-     * 查公共目录里今天那个日志条目的 Uri。
+     * 公共目录里「今天」只允许存在一个文件。
      *
-     * MediaStore 里同一个文件名会反复出现（每次 insert 都是一条新记录），
-     * 所以按名字查最新的那条，用它来读/追加。
+     * 系统不让同名文件共存，会自己把新文件改名成
+     *   错误日志-2026-12-02 (1).txt / 错误日志-2026-12-02 (2) (1).txt …
+     * 旧代码只按完整文件名查，认不出这些带括号的，于是每次都新建，
+     * 一天散成一堆。这里按「日期前缀」把当天所有变体找出来：
+     *   · 按 _ID 升序（创建顺序）读内容拼到一起
+     *   · 只留 _ID 最小的一条当主，其余删掉
+     *   · 主条目名字规整回 错误日志-YYYY-MM-DD.txt
+     * 每天只归并一次，之后直接用缓存的 Uri，不会每条日志都扫一遍。
      */
-    private static android.net.Uri findPublicToday(Context ctx) {
+    private static android.net.Uri ensureSinglePublicToday(Context ctx) {
+        final String day = todayStr();
+        final String std = FILE_PREFIX + day + ".txt";
+        if (sPublicDay.equals(day) && sPublicItem != null) return sPublicItem;
         try {
             if (Build.VERSION.SDK_INT < 29) {
                 File pub = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                 if (pub == null) return null;
-                File f = new File(new File(pub, PUBLIC_SUBDIR), FILE_PREFIX + todayStr() + ".txt");
-                return f.exists() ? android.net.Uri.fromFile(f) : null;
+                File dir = new File(pub, PUBLIC_SUBDIR);
+                if (!dir.exists() && !dir.mkdirs()) return null;
+                File stdF = new File(dir, std);
+                consolidateLegacyPublic(dir, day, stdF);
+                android.net.Uri u = android.net.Uri.fromFile(stdF);
+                sPublicDay = day; sPublicItem = u;
+                return u;
             }
-            String name = FILE_PREFIX + todayStr() + ".txt";
-            android.database.Cursor c = ctx.getContentResolver().query(
-                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    new String[]{android.provider.MediaStore.MediaColumns._ID},
-                    android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=?",
-                    new String[]{name}, null);
-            if (c == null) return null;
+            android.content.ContentResolver cr = ctx.getContentResolver();
+            if (cr == null) return null;
+            final android.net.Uri parent =
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            final java.util.List<Long> ids = new java.util.ArrayList<Long>();
+            android.database.Cursor c = null;
             try {
-                if (c.moveToFirst()) {
-                    long id = c.getLong(0);
-                    return android.content.ContentUris.withAppendedId(
-                            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, id);
+                c = cr.query(parent,
+                        new String[]{
+                                android.provider.MediaStore.MediaColumns._ID,
+                                android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
+                                android.provider.MediaStore.MediaColumns.RELATIVE_PATH},
+                        android.provider.MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?",
+                        new String[]{PUBLIC_ROOT + "%"}, null);
+                if (c == null) return null;
+                int iId = c.getColumnIndex(android.provider.MediaStore.MediaColumns._ID);
+                int iName = c.getColumnIndex(android.provider.MediaStore.MediaColumns.DISPLAY_NAME);
+                while (c.moveToNext()) {
+                    if (iId < 0) continue;
+                    String n = iName >= 0 ? c.getString(iName) : null;
+                    /* isAutoLog 排除「导出-」副本；再按日期前缀锁定今天 */
+                    if (!isAutoLog(n) || !n.startsWith(FILE_PREFIX + day)) continue;
+                    ids.add(c.getLong(iId));
                 }
             } finally {
-                try { c.close(); } catch (Throwable ignored) { }
+                if (c != null) try { c.close(); } catch (Throwable ignored) { }
             }
+
+            if (ids.isEmpty()) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, std);
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, PUBLIC_RELATIVE);
+                cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                android.net.Uri item = cr.insert(parent, cv);
+                if (item == null) return null;
+                android.content.ContentValues done = new android.content.ContentValues();
+                done.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                try { cr.update(item, done, null, null); } catch (Throwable ignored) { }
+                sPublicDay = day; sPublicItem = item;
+                return item;
+            }
+
+            java.util.Collections.sort(ids);   // 创建顺序，最早的当主
+            long mainId = ids.get(0);
+            android.net.Uri main = android.content.ContentUris.withAppendedId(parent, mainId);
+            StringBuilder sb = new StringBuilder();
+            for (long id : ids) {
+                byte[] b = readPublic(ctx,
+                        android.content.ContentUris.withAppendedId(parent, id));
+                if (b != null && b.length > 0) {
+                    sb.append(new String(b, "UTF-8"));
+                    if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '\n') sb.append("\n");
+                }
+            }
+            java.io.OutputStream os = null;
+            try {
+                os = cr.openOutputStream(main, "wt");
+                if (os != null) { os.write(sb.toString().getBytes("UTF-8")); os.flush(); }
+            } catch (Throwable ignored) { } finally { close(os); }
+            for (int k = 1; k < ids.size(); k++) {
+                try {
+                    cr.delete(android.content.ContentUris.withAppendedId(parent, ids.get(k)),
+                            null, null);
+                } catch (Throwable ignored) { }
+            }
+            android.content.ContentValues cv = new android.content.ContentValues();
+            cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, std);
+            cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+            try { cr.update(main, cv, null, null); } catch (Throwable ignored) { }
+            sPublicDay = day; sPublicItem = main;
+            return main;
+        } catch (Throwable ignored) { return null; }
+    }
+
+    /** API ≤28：把当天带括号 / 带序号的变体并进标准文件后删除。 */
+    private static void consolidateLegacyPublic(File dir, final String day, File std) {
+        try {
+            File[] all = dir.listFiles();
+            if (all == null) return;
+            java.util.List<File> parts = new java.util.ArrayList<File>();
+            for (File f : all) {
+                String n = f.getName();
+                if (!f.isFile() || !isAutoLog(n)) continue;
+                if (!n.startsWith(FILE_PREFIX + day) || n.equals(std.getName())) continue;
+                parts.add(f);
+            }
+            if (parts.isEmpty()) return;
+            java.util.Collections.sort(parts, new java.util.Comparator<File>() {
+                @Override public int compare(File a, File b) {
+                    return Long.compare(a.lastModified(), b.lastModified());
+                }
+            });
+            StringBuilder sb = new StringBuilder(readAll(std));
+            if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '\n') sb.append("\n");
+            for (File p : parts) {
+                String t = readAll(p);
+                if (!t.isEmpty()) {
+                    sb.append(t);
+                    if (sb.charAt(sb.length() - 1) != '\n') sb.append("\n");
+                }
+            }
+            FileOutputStream fos = null;
+            try {
+                fos = new FileOutputStream(std, false);
+                fos.write(sb.toString().getBytes("UTF-8"));
+                fos.flush();
+            } finally { close(fos); }
+            for (File p : parts) { try { p.delete(); } catch (Throwable ignored) { } }
         } catch (Throwable ignored) { }
-        return null;
     }
 
     /**
@@ -525,6 +620,55 @@ final class LogBook {
     /** 当天的日志文件：错误日志-2026-10-01.txt */
     private static File todayFile(File dir) {
         return new File(dir, FILE_PREFIX + todayStr() + ".txt");
+    }
+
+    /**
+     * 私有目录同样一天只留一份。
+     * 把 错误日志-YYYY-MM-DD (1).txt / (2) (1).txt / -2.txt 这类变体
+     * 按修改时间顺序并进主文件，然后删掉；每天只做一次。
+     */
+    private static File consolidatePrivate(File dir) {
+        File main = todayFile(dir);
+        final String day = todayStr();
+        try {
+            if (sPrivateDay.equals(day)) return main;
+            final String base = FILE_PREFIX + day;
+            java.util.List<File> parts = new java.util.ArrayList<File>();
+            File[] all = dir.listFiles();
+            if (all != null) {
+                for (File f : all) {
+                    String n = f.getName();
+                    if (!f.isFile() || !isAutoLog(n)) continue;
+                    if (!n.startsWith(base) || n.equals(base + ".txt")) continue;
+                    parts.add(f);
+                }
+            }
+            if (!parts.isEmpty()) {
+                java.util.Collections.sort(parts, new java.util.Comparator<File>() {
+                    @Override public int compare(File a, File b) {
+                        return Long.compare(a.lastModified(), b.lastModified());
+                    }
+                });
+                StringBuilder sb = new StringBuilder(readAll(main));
+                if (sb.length() > 0 && sb.charAt(sb.length() - 1) != '\n') sb.append("\n");
+                for (File p : parts) {
+                    String t = readAll(p);
+                    if (!t.isEmpty()) {
+                        sb.append(t);
+                        if (sb.charAt(sb.length() - 1) != '\n') sb.append("\n");
+                    }
+                }
+                FileOutputStream fos = null;
+                try {
+                    fos = new FileOutputStream(main, false);
+                    fos.write(sb.toString().getBytes("UTF-8"));
+                    fos.flush();
+                } finally { close(fos); }
+                for (File p : parts) { try { p.delete(); } catch (Throwable ignored) { } }
+            }
+            sPrivateDay = day;
+        } catch (Throwable ignored) { }
+        return main;
     }
 
     /**
@@ -744,7 +888,8 @@ final class LogBook {
                     String n = f.getName();
                     if (!n.startsWith(FILE_PREFIX) || !n.endsWith(".txt")) continue;
                     if (n.contains("导出")) continue;
-                    if (n.equals(FILE_PREFIX + today + ".txt") || n.startsWith(FILE_PREFIX + today + "-")) continue;
+                    /* 今天的所有变体都归到「今日记录」，别混进近 2 天历史 */
+                    if (n.startsWith(FILE_PREFIX + today)) continue;
                     all.add(f);
                 }
             }
@@ -779,13 +924,16 @@ final class LogBook {
             if (all != null) {
                 for (File f : all) {
                     String n = f.getName();
-                    if (n.equals(base + ".txt") || n.startsWith(base + "-")) out.add(f);
+                    /* 日期前缀命中即可：主文件、(1)/(2) (1)、-2/-3 都算今天 */
+                    if (n.startsWith(base) && n.endsWith(".txt")
+                            && !n.contains("导出")) out.add(f);
                 }
             }
             // 主文件（无序号）在最前，之后按 -2、-3… 排
             java.util.Collections.sort(out, new java.util.Comparator<File>() {
                 @Override public int compare(File a, File b) {
-                    return Integer.compare(seqOf(a), seqOf(b));
+                    int c = Integer.compare(seqOf(a), seqOf(b));
+                    return c != 0 ? c : Long.compare(a.lastModified(), b.lastModified());
                 }
             });
         } catch (Throwable ignored) { }
@@ -839,6 +987,7 @@ final class LogBook {
         sb.append("================\n");
         sb.append("这是今天（").append(todayStr()).append("）记下来的问题。\n");
         sb.append("只记今天，明天自动从头开始；平时只存在 App 内部，不污染下载目录。\n");
+        sb.append("同一天只保留一份：系统加的 (1)/(2) (1) 等重名副本会自动合并进当天文件。\n");
         sb.append("采集范围：全部 Java / 全部前端脚本 / 网络 / 下载 / 系统 / 算法 / 引擎 / 安全 / 手机自检。\n");
         sb.append("自动记录：所有捕获到的异常、失败的操作、算法决策、设备自检异常；\n");
         sb.append("          包括手机自身的问题（如下载组件被冻结、无网络、空间不足）。\n");
@@ -971,6 +1120,17 @@ final class LogBook {
                 File dir = new File(pub, PUBLIC_SUBDIR);
                 if (!dir.exists() && !dir.mkdirs()) return false;
                 File f = new File(dir, "错误日志导出-" + todayStr() + ".txt");
+                String day = todayStr();
+                File[] olds = dir.listFiles();
+                if (olds != null) {
+                    for (File o : olds) {
+                        String n = o.getName();
+                        if (n.startsWith("错误日志导出-" + day) && n.endsWith(".txt")
+                                && !n.equals(f.getName())) {
+                            try { o.delete(); } catch (Throwable ignored) { }
+                        }
+                    }
+                }
                 FileOutputStream fos = null;
                 try {
                     fos = new FileOutputStream(f, false);
@@ -987,12 +1147,12 @@ final class LogBook {
             android.net.Uri parent = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
             String name = "错误日志导出-" + todayStr() + ".txt";
 
-            /* 先删掉今天可能已存在的同名导出（重复点按钮时覆盖，
-             * 而不是越攒越多）。 */
+            /* 先删掉今天所有同名导出（重复点按钮时覆盖，而不是越攒越多）。
+             * 系统会给重名文件加 (1)/(2) (1)，精确匹配删不掉，按日期前缀删。 */
             try {
                 cr.delete(parent,
-                        android.provider.MediaStore.MediaColumns.DISPLAY_NAME + "=?",
-                        new String[]{name});
+                        android.provider.MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?",
+                        new String[]{"错误日志导出-" + todayStr() + "%"});
             } catch (Throwable ignored) { }
 
             android.content.ContentValues cv = new android.content.ContentValues();
