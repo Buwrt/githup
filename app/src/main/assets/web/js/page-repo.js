@@ -307,7 +307,8 @@
       '<button class="btn" id="btn-star">' + window.icon(state.starred ? 'star-fill' : 'star', 15) + '<span id="star-txt">Star</span></button>' +
       '<button class="btn" id="btn-watch">' + window.icon('eye', 15) + '<span id="watch-txt">关注</span></button>' +
       /* Fork 按钮恒定：任何情况下都只创建 Fork，不随仓库类型变形。
-         同步上游的入口在 Code tab 文件列表上方的状态条（见 syncForkBannerHtml）。 */
+         同步上游的入口在 Code tab 文件列表上方的状态条（见 syncForkBannerHtml）；
+     该状态条只在确实落后上游时出现，已是最新或刚同步成功会自动消失。 */
       '<button class="btn" id="btn-fork">' + window.icon('repo-forked', 15) + 'Fork</button>' +
       '</div>' +
       '</div>' +
@@ -548,7 +549,26 @@
    *   POST /repos/{owner}/{repo}/merge-upstream   body: { branch }
    * 它会把上游默认分支快进 / 合并进 fork 的对应分支，**不删除 fork 自己的提交**。
    * 只有 GitHub 原生 fork（repo.fork + repo.parent）才有这个能力。
+   *
+   * 状态条只在「确实落后上游」时出现：已是最新、或刚刚同步成功，都会自动
+   * 消失（见 syncForkJustSynced / bindSyncForkBanner）。
    */
+
+  /* 刚同步成功过的仓库 -> 时间戳。5 分钟内不再渲染状态条，
+     防 GitHub compare 端点的短暂最终一致延迟让条闪回来。 */
+  var syncForkHiddenAt = Object.create(null);
+  var SYNC_FORK_HIDE_MS = 5 * 60 * 1000;
+
+  function syncForkJustSynced(repo) {
+    var t = syncForkHiddenAt[repo && repo.full_name];
+    return !!t && (Date.now() - t < SYNC_FORK_HIDE_MS);
+  }
+
+  /** 把状态条整个移除（不是隐藏）：已是最新时不该留占位空框。 */
+  function hideSyncForkBanner(box) {
+    var b = UI.$('#sync-fork-banner', box || document);
+    if (b && b.parentNode) b.parentNode.removeChild(b);
+  }
 
   /** 返回同步所需信息，不是「自己的可写 fork」就返回 null。 */
   function syncForkInfo(repo) {
@@ -592,8 +612,14 @@
             { branch: info.branch })
             .then(function () {
               UI.loading(false);
+              /* 同步成功：状态条当场消失，并记 5 分钟抑制，
+                 免得 compare 端点慢半拍又把「落后 N 个」弹回来。 */
+              syncForkHiddenAt[repo.full_name] = Date.now();
+              try { window.API.clearCache(forkComparePath(repo, info)); } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
               try { window.API.clearCache('/repos/' + repo.full_name); } catch (e) {
     try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
+              hideSyncForkBanner();
               UI.toast(window.I18n.t('已同步上游'));
               window.Router.reload();
             })
@@ -617,12 +643,14 @@
   }
 
   /* Code tab 文件列表上方的「落后上游」状态条：同步上游的唯一入口。
-     Fork 按钮保持恒定，不参与这个功能。只在「自己的可写原生 fork」上出现。 */
+     Fork 按钮保持恒定，不参与这个功能。只在「自己的可写原生 fork」上出现。
+     默认 display:none —— 只有 compare 明确说「落后 N 个提交」才由
+     bindSyncForkBanner 切成 flex；已是最新 / 查询失败 / 刚同步成功一律移除。 */
   function syncForkBannerHtml(repo) {
     if (!syncForkInfo(repo)) return '';
     return '<div id="sync-fork-banner" style="margin:10px 12px;padding:10px 12px;' +
       'border:1px dashed #0969da;border-radius:8px;background:rgba(9,105,218,.06);' +
-      'align-items:center;justify-content:space-between;gap:10px;font-size:13px;display:flex">' +
+      'align-items:center;justify-content:space-between;gap:10px;font-size:13px;display:none">' +
       '<span>' + window.icon('sync', 14) +
       '<span id="sync-fork-text">正在比对上游进度…</span></span>' +
       '<button class="btn sm" id="btn-sync-upstream">同步上游</button>' +
@@ -633,21 +661,20 @@
     var banner = UI.$('#sync-fork-banner', box);
     if (!banner) return;
     var info = syncForkInfo(repo);
-    if (!info) {
-      if (banner.parentNode) banner.parentNode.removeChild(banner);
-      return;
-    }
+    /* 不是可写原生 fork，或这 5 分钟内刚同步过：整条移除，不查接口。 */
+    if (!info || syncForkJustSynced(repo)) { hideSyncForkBanner(box); return; }
     var btn = UI.$('#btn-sync-upstream', box);
     if (btn) btn.onclick = function () { doSyncFork(repo, info); };
     var txt = UI.$('#sync-fork-text', box);
     window.API.get(forkComparePath(repo, info), null, { cache: 30000 })
       .then(function (r) {
         var n = r && r.data && typeof r.data.behind_by === 'number' ? r.data.behind_by : null;
-        if (!txt) return;
-        txt.textContent = n === null ? '检查上游更新'
-          : n > 0 ? '此分支落后上游 ' + n + ' 个提交' : '当前分支已是最新';
+        /* 已是最新（behind_by=0）或查不到进度：整条消失，不留空框。 */
+        if (n === null || n === 0) { hideSyncForkBanner(box); return; }
+        if (txt) txt.textContent = '此分支落后上游 ' + n + ' 个提交';
+        banner.style.display = 'flex';
       })
-      .catch(function () { if (txt) txt.textContent = '检查上游更新'; });
+      .catch(function () { hideSyncForkBanner(box); });
   }
 
   function doFork(repo) {
