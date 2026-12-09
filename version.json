@@ -2,10 +2,10 @@
   "version": "1.2.21",
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
-  "published": "2026-12-04",
+  "published": "2026-12-10",
   "size": 1341615,
-  "sha256": "d8465057443a7a2e93d4136a1f8dfab3e251f71069704685d666697609a4229f",
-  "src_sha256": "401c8c86018044cdc507c1c78d0ee853e26bd5440e7a7b28ad17d8a2f6d604bc",
-  "notes": "githup v1.2.21（同版本换包）；错误日志一天只保留一份：系统给重名文件加的 (1)/(2) (1) 及旧版 512KB 分卷 -2/-3，首次写日志时按日期前缀合并进 错误日志-YYYY-MM-DD.txt 并删除多余副本；保存到本地的导出也按日期覆盖。Sync fork 状态条已是最新时自动消失；三库统一发放 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "sha256": "7cc427251996417353fa63700e386fb212732fc647b189924c55323d6a1afb0d",
+  "src_sha256": "5a7bdc97734ef55da79f2756bc69c78ff45fc14dbe4983910f65a795ff12217c",
+  "notes": "githup v1.2.21（同版本换包）；下载通道「加速9」由 ghproxy.imciel.com 换成 github.akams.cn（免费前缀型镜像，未实测，保留第二组「候选」位置）；错误日志一天只保留一份；Sync fork 状态条已是最新时自动消失；三库统一发放 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

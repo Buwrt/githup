@@ -51,7 +51,7 @@ MIRRORS = [
     "https://ghproxy.net/",
     "https://ghfast.top/",
     # 第二组：CI 海外 IP 被拒，保留待观察
-    "https://ghproxy.imciel.com/",
+    "https://github.akams.cn/",
     "https://gh.idayer.com/",
     "https://gh.ddlc.top/",
     "https://github.boki.moe/",

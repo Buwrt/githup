@@ -50,7 +50,7 @@ final class DownloadChannels {
      *
      * | 镜像 | 内容 | 备注 |
      * |---|---|---|
-     * | ghproxy.imciel.com | 一致 | 老成员，稳定且快 |
+     * | ghproxy.imciel.com | 一致 | 老成员；CI 复测 429 限流，v1.2.21 已换出，见下方 MIRRORS |
      * | gh.xxooo.cf        | 一致 | 老成员 |
      * | gh-proxy.com       | 一致 | 老成员，速度波动大 |
      * | ghfast.top         | 一致 | 老成员 |
@@ -280,7 +280,7 @@ final class DownloadChannels {
             "https://ghproxy.net/",             /* 432 KB/s */
             "https://ghfast.top/",              /* 130 KB/s，TTFB 8.9s 偏慢 */
             /* —— 第二组：CI 的海外 IP 被拒，国内可能正常，保留待观察 —— */
-            "https://ghproxy.imciel.com/",      /* 429 限流 */
+            "https://github.akams.cn/",       /* 候选：替换 ghproxy.imciel.com（CI 429 限流）；未实测，待观察 */
             "https://gh.idayer.com/",           /* 429 限流 */
             "https://gh.ddlc.top/",             /* 429 限流 */
             "https://github.boki.moe/",         /* 403 */
