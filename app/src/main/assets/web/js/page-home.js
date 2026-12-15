@@ -209,64 +209,338 @@
     }
   };
 
-  function deviceFlow(host, redirect) {
-    UI.sheet({
-      title: window.I18n.t("设备码登录"),
-      body: '<p class="muted tiny">需要你自己的 OAuth App Client ID（OAuth Apps → 勾选 Enable Device Flow）。' +
-        window.I18n.t("授权后应用会自动换取访问令牌。</p>") +
-        '<div class="field"><label>Client ID</label><input class="input" id="cid" placeholder="Iv1.xxxxxxxxxxxxxxxx"></div>' +
-        '<div id="dfbox"></div>',
-      foot: '<button class="btn primary" id="start">开始授权</button>',
-      onMount: function () {
-        UI.$('#start').onclick = function () {
-          var cid = UI.$('#cid').value.trim();
-          if (!cid) return UI.toast(window.I18n.t("请填写 Client ID"));
-          var box = UI.$('#dfbox');
-          box.innerHTML = '<div class="center mt12"><div class="spinner"></div></div>';
-          postForm('https://github.com/login/device/code', { client_id: cid, scope: 'repo,read:org,gist,user,workflow,notifications' })
-            .then(function (r) {
-              if (!r.access_token) throw new Error(JSON.stringify(r));
-              window.Session.setToken(r.access_token);
-              try { if (window.Blocklist) window.Blocklist.reset(); } catch (e) {
-    try{window.__diagJs&&window.__diagJs("page-home.js",e)}catch(__diagIgnored){}}
-              UI.closeSheet();
-              window.API.me().then(function (m) {
-                window.Session.user = m.data; window.Store.set('lastUser', m.data.login);
-                if (window.Blocklist) {
-                  window.Blocklist.check(m.data.id).then(function (v) {
-                    if (v >= 2) { window.Router.replace('/'); App.lockView(); }
-                    else { UI.toast(window.I18n.t('登录成功')); window.Router.replace(redirect); }
-                  }).catch(function () { window.Router.replace(redirect); });
-                  return;
-                }
-                UI.toast(window.I18n.t('登录成功')); window.Router.replace(redirect);
-              }).catch(function () { window.Router.replace(redirect); });
-            })
-            .catch(function (e) {
-              box.innerHTML = '<div class="center mt12" style="font-size:13px">' +
-                '<div style="margin-bottom:8px">请在浏览器中打开下方地址并输入设备码完成授权：</div>' +
-                '<div class="mono" style="font-size:20px;letter-spacing:2px">' + (e.user_code || '----') + '</div>' +
-                '<button class="btn mt12" id="opendev">打开 ' + U.esc(e.verify || 'github.com/login/device') + '</button>' +
-                '<div class="muted tiny mt12">完成后请重新点击「开始授权」。错误信息：' + U.esc(e.message || '') + '</div></div>';
-              if (e.verify) UI.$('#opendev').onclick = function () {
-                window.NativeBridge && NativeBridge.openExternal ? NativeBridge.openExternal(e.verify) : window.open(e.verify, '_blank');
-              };
-            });
-        };
+  /* ================= Device Flow（RFC 8628，口径对齐 Branchbase-Android） ===============
+   *
+   * 三段式，缺一不可：
+   *   ① POST /login/device/code        → device_code / user_code / verification_uri
+   *                                      / expires_in / interval
+   *   ② 把 8 位 user_code 摆到眼前，自动复制并打开 verification_uri?user_code=
+   *   ③ POST /login/oauth/access_token → 带 device_code 轮询，直到拿到 access_token
+   *
+   * 只发公开的 client_id，绝不内置 client_secret（设备流本来就没有 secret）。
+   * 稳定错误码照 GitHub 文档归：
+   *   authorization_pending → 继续等；slow_down → 间隔 +5s；
+   *   expired_token / token_expired → 过期；access_denied → 用户拒绝；
+   *   device_flow_disabled → OAuth App 没勾 Enable Device Flow；
+   *   incorrect_client_credentials → Client ID 不对。
+   * 429 / 5xx 是瞬时失败，原样重试，不把一轮没坏的流程判死。
+   *
+   * 本地事务 flowId：单次消费、取消即清、min(expires_in, 10min) 硬上限。
+   * 关弹层或「取消」都会抹掉 device_code，迟到的令牌不会落库。
+   * 成功后拉 /user 补全资料；拉失败不作废已到手的令牌（设备码已被消费，
+   * 丢了就得重走一整轮）。
+   */
+  var DF = {
+    CODE_URL: 'https://github.com/login/device/code',
+    TOKEN_URL: 'https://github.com/login/oauth/access_token',
+    GRANT: 'urn:ietf:params:oauth:grant-type:device_code',
+    SCOPES: 'repo read:org gist user workflow notifications',
+    MIN_INTERVAL: 5,
+    TTL_MS: 10 * 60 * 1000,
+    TRANSIENT_MAX: 6,
+    flow: null,
+    timer: null,
+    seq: 0
+  };
+
+  function dfDiag(e) {
+    try { window.__diagJs && window.__diagJs('page-home.js', e); } catch (__diagIgnored) {}
+  }
+
+  /** 与 api.js 的 Native.http 走同一条通道；统一返回 {status, data, text} */
+  function dfPost(url, data) {
+    var body = Object.keys(data).map(function (k) {
+      return encodeURIComponent(k) + '=' + encodeURIComponent(data[k]);
+    }).join('&');
+    var hdr = { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' };
+    function parse(status, text) {
+      var d = null;
+      try { d = JSON.parse(text); } catch (e) { dfDiag(e); }
+      return { status: status || 0, data: d || {}, text: text || '' };
+    }
+    if (window.Native && typeof window.Native.http === 'function') {
+      return window.Native.http('POST', url, body, hdr)
+        .then(function (res) { return parse(res.status, res.body); });
+    }
+    return fetch(url, { method: 'POST', headers: hdr, body: body })
+      .then(function (r) { return r.text().then(function (t) { return parse(r.status, t); }); });
+  }
+
+  function dfErrorCode(d, text) {
+    var s = (d && d.error) || text || '';
+    if (s.indexOf('authorization_pending') >= 0) return 'AUTH_DEVICE_PENDING';
+    if (s.indexOf('slow_down') >= 0) return 'AUTH_DEVICE_SLOW_DOWN';
+    if (s.indexOf('expired_token') >= 0 || s.indexOf('token_expired') >= 0) return 'AUTH_DEVICE_EXPIRED';
+    if (s.indexOf('access_denied') >= 0) return 'AUTH_DEVICE_DENIED';
+    if (s.indexOf('device_flow_disabled') >= 0) return 'AUTH_DEVICE_FLOW_DISABLED';
+    if (s.indexOf('incorrect_client_credentials') >= 0) return 'AUTH_CLIENT_CREDENTIALS';
+    return '';
+  }
+
+  /** pending / slow_down 不是失败，是轮询协议的一部分；429/5xx 不判死。 */
+  function dfClassify(res) {
+    var d = res.data || {}, text = res.text || '';
+    var code = dfErrorCode(d, text);
+    if (code) return { code: code, data: d };
+    if (res.status === 404 && text.indexOf('"error"') < 0)
+      return { code: 'AUTH_DEVICE_FLOW_DISABLED', data: d };
+    if (res.status === 429 || res.status >= 500)
+      return { code: 'HTTP_' + res.status, transient: true, data: d };
+    if (res.status >= 400 || (d && d.error))
+      return { code: 'AUTH_GITHUB_ERROR', data: d };
+    return { code: '', data: d };
+  }
+
+  function dfCells(code) {
+    /* GitHub 的 user_code 是 XXXX-XXXX：滤掉连字符只留 8 个码字符，
+       第 4 位后自己补一个分隔，与官网/Branchbase 的字符格一致。 */
+    var s = String(code || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8);
+    return s.split('').map(function (c, i) {
+      return (i === 4 ? '<span class="muted"> — </span>' : '') +
+        '<span style="display:inline-block;min-width:26px;padding:6px 2px;margin:0 1px;' +
+        'border:1px solid var(--border,#8b949e);border-radius:6px;text-align:center">' +
+        U.esc(c) + '</span>';
+    }).join('');
+  }
+
+  /** 授权页地址带 user_code 预填（GitHub 会尽量帮用户填好）。 */
+  function dfAuthUrl(f) {
+    var u = f.verify || 'https://github.com/login/device';
+    if (u.indexOf('user_code=') >= 0) return u;
+    return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'user_code=' + encodeURIComponent(f.userCode);
+  }
+
+  function dfOpen(f) {
+    var u = dfAuthUrl(f);
+    if (window.NativeBridge && typeof window.NativeBridge.openExternal === 'function') {
+      try { window.NativeBridge.openExternal(u); return; } catch (e) { dfDiag(e); }
+    }
+    try { window.open(u, '_blank'); } catch (e) { dfDiag(e); }
+  }
+
+  /** 静默复制：进屏就放进剪贴板，不弹 toast 打断用户去浏览器粘贴。 */
+  function dfCopySilent(text) {
+    try {
+      if (window.NativeBridge && typeof window.NativeBridge.copy === 'function') {
+        window.NativeBridge.copy(text); return;
       }
+    } catch (e) { dfDiag(e); }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText)
+        navigator.clipboard.writeText(text).catch(function () {});
+    } catch (e) { dfDiag(e); }
+  }
+
+  function dfCancel() {
+    if (DF.timer) { clearTimeout(DF.timer); DF.timer = null; }
+    DF.flow = null;
+  }
+
+  function dfConsume(flowId) {
+    var f = DF.flow;
+    if (!f || f.flowId !== flowId) return null;
+    DF.flow = null;
+    if (DF.timer) { clearTimeout(DF.timer); DF.timer = null; }
+    return f;
+  }
+
+  function dfActive(flowId) {
+    var f = DF.flow;
+    if (!f || f.flowId !== flowId) return null;
+    if (Date.now() >= f.expiresAt) {
+      dfCancel();
+      dfRenderError(UI.$('#dfbox'), f.clientId, f.redirect, { code: 'AUTH_DEVICE_EXPIRED' });
+      return null;
+    }
+    return f;
+  }
+
+  function dfStat(box, msg) {
+    var el = UI.$('#dfstat', box);
+    if (el) el.textContent = msg;
+  }
+
+  function dfRenderWaiting(box, f) {
+    var mins = Math.max(1, Math.ceil((f.expiresAt - Date.now()) / 60000));
+    box.innerHTML =
+      '<div style="margin-bottom:8px;font-size:13px">' +
+        window.I18n.t('在浏览器中打开下方地址并输入设备码完成授权：') + '</div>' +
+      '<div id="dfcode" class="mono" style="font-size:20px;letter-spacing:2px;cursor:pointer;text-align:center;padding:6px 0">' +
+        dfCells(f.userCode) + '</div>' +
+      '<div id="dfstat" class="muted tiny mt12" role="status">' + window.I18n.t('等待授权…') + '</div>' +
+      '<div class="muted tiny">' + window.I18n.t('设备码约 ') + mins +
+        window.I18n.t(' 分钟内有效；授权后会自动完成登录，不用再点开始。') + '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:12px">' +
+        '<button class="btn" id="dfopen" style="flex:1">' + window.I18n.t('重新打开授权页') + '</button>' +
+        '<button class="btn" id="dfcancel" style="flex:1">' + window.I18n.t('取消') + '</button>' +
+      '</div>';
+    UI.$('#dfcode', box).onclick = function () { UI.copy(f.userCode); };
+    UI.$('#dfopen', box).onclick = function () { dfOpen(f); };
+    UI.$('#dfcancel', box).onclick = function () { dfCancel(); UI.closeSheet(); };
+  }
+
+  function dfWhy(c) {
+    switch (c && c.code) {
+      case 'AUTH_DEVICE_EXPIRED':
+        return window.I18n.t('设备码已过期，请重新发起授权。');
+      case 'AUTH_DEVICE_DENIED':
+        return window.I18n.t('授权被拒绝，可重新发起或改用令牌登录。');
+      case 'AUTH_DEVICE_FLOW_DISABLED':
+        return window.I18n.t('这个 OAuth App 没有启用 Device Flow：到 GitHub → Settings → Developer settings → OAuth Apps → 勾选 Enable Device Flow。');
+      case 'AUTH_CLIENT_CREDENTIALS':
+        return window.I18n.t('Client ID 不正确，请检查后重试。');
+      default:
+        return window.I18n.t('设备授权失败，请检查网络或 Client ID 后重试。');
+    }
+  }
+
+  function dfRenderError(box, cid, redirect, c) {
+    if (!box) return;
+    var detail = c && c.data && c.data.error_description;
+    box.innerHTML =
+      '<div class="center mt12" style="font-size:13px">' +
+        '<div class="muted">' + U.esc(dfWhy(c)) + '</div>' +
+        (detail ? '<div class="muted tiny mt12">' + U.esc(detail) + '</div>' : '') +
+        '<button class="btn mt12" id="dfagain">' + window.I18n.t('重新发起') + '</button>' +
+      '</div>';
+    UI.$('#dfagain', box).onclick = function () { dfStart(cid, box, redirect); };
+  }
+
+  function dfStart(cid, box, redirect) {
+    dfCancel();
+    box.innerHTML = '<div class="center mt12"><div class="spinner"></div></div>';
+    dfPost(DF.CODE_URL, { client_id: cid, scope: DF.SCOPES })
+      .then(function (res) {
+        var c = dfClassify(res);
+        if (c.code) throw c;
+        var d = c.data;
+        if (!d.device_code || !d.user_code) throw { code: 'AUTH_GITHUB_ERROR', data: d };
+        var now = Date.now();
+        var f = {
+          flowId: 'df' + (++DF.seq) + '-' + now + '-' + Math.random().toString(36).slice(2),
+          clientId: cid,
+          redirect: redirect,
+          deviceCode: d.device_code,
+          userCode: d.user_code,
+          verify: d.verification_uri || 'https://github.com/login/device',
+          interval: Math.max(DF.MIN_INTERVAL, Number(d.interval) || DF.MIN_INTERVAL),
+          expiresAt: now + Math.min(DF.TTL_MS, Math.max(1, Number(d.expires_in) || 900) * 1000),
+          transient: 0
+        };
+        DF.flow = f;
+        dfRenderWaiting(box, f);
+        dfCopySilent(f.userCode);
+        dfOpen(f);
+        dfPoll(f.flowId);
+      })
+      .catch(function (e) {
+        dfRenderError(box, cid, redirect,
+          (e && e.code) ? e : { code: 'AUTH_GITHUB_ERROR', data: {} });
+      });
+  }
+
+  function dfPoll(flowId) {
+    var f = dfActive(flowId);
+    if (!f) return;
+    if (DF.timer) clearTimeout(DF.timer);
+    DF.timer = setTimeout(function () {
+      var cur = dfActive(flowId);
+      if (!cur) return;
+      /* 每轮重新取 device_code：取消 / 过期 / 被替换后立刻拿不到，
+         下一次请求不会再用旧码（对齐 OAuthStateMachine.deviceCodeFor）。 */
+      dfPost(DF.TOKEN_URL, {
+        client_id: cur.clientId,
+        device_code: cur.deviceCode,
+        grant_type: DF.GRANT
+      }).then(function (res) { dfOnPoll(flowId, res); })
+        .catch(function (e) { dfTransient(flowId, e && e.message); });
+    }, f.interval * 1000);
+  }
+
+  function dfOnPoll(flowId, res) {
+    var f = dfActive(flowId);
+    if (!f) return;               /* 已取消/过期/被替换：迟到的令牌不落库 */
+    var box = UI.$('#dfbox');
+    var c = dfClassify(res);
+    f.transient = 0;
+    if (c.code === 'AUTH_DEVICE_PENDING') {
+      if (box) dfStat(box, window.I18n.t('等待授权…'));
+      dfPoll(flowId); return;
+    }
+    if (c.code === 'AUTH_DEVICE_SLOW_DOWN') {
+      f.interval += 5;
+      if (box) dfStat(box, window.I18n.t('轮询过快，已放慢间隔…'));
+      dfPoll(flowId); return;
+    }
+    if (c.transient) { dfTransient(flowId, c.code); return; }
+    if (c.code) {
+      var cid = f.clientId, rd = f.redirect;
+      dfCancel();
+      dfRenderError(box, cid, rd, c);
+      return;
+    }
+    var tok = c.data && c.data.access_token;
+    if (!tok) { dfTransient(flowId, 'no access_token'); return; }
+    var used = dfConsume(flowId);   /* 单次消费，立刻抹掉 device_code */
+    if (!used) return;
+    dfFinishToken(tok, c.data, used.redirect);
+  }
+
+  function dfTransient(flowId) {
+    var f = dfActive(flowId);
+    if (!f) return;
+    f.transient = (f.transient || 0) + 1;
+    var box = UI.$('#dfbox');
+    if (box) dfStat(box, window.I18n.t('网络暂时不可用，正在重试…') + ' (' + f.transient + ')');
+    if (f.transient > DF.TRANSIENT_MAX) {
+      var cid = f.clientId, rd = f.redirect;
+      dfCancel();
+      dfRenderError(box, cid, rd, { code: 'AUTH_GITHUB_ERROR', data: {} });
+      return;
+    }
+    dfPoll(flowId);
+  }
+
+  function dfFinishToken(tok, data, redirect) {
+    var box = UI.$('#dfbox');
+    if (box) box.innerHTML = '<div class="center mt12"><div class="spinner"></div>' +
+      '<div class="muted tiny mt12">' + window.I18n.t('正在换取访问令牌…') + '</div></div>';
+    window.Session.setToken(tok);
+    try { if (window.Blocklist) window.Blocklist.reset(); } catch (e) { dfDiag(e); }
+    UI.closeSheet();
+    window.API.me().then(function (m) {
+      window.Session.user = m.data; window.Store.set('lastUser', m.data.login);
+      if (window.Blocklist) {
+        window.Blocklist.check(m.data.id).then(function (v) {
+          if (v >= 2) { window.Router.replace('/'); App.lockView(); }
+          else { UI.toast(window.I18n.t('登录成功')); window.Router.replace(redirect); }
+        }).catch(function () { window.Router.replace(redirect); });
+        return;
+      }
+      UI.toast(window.I18n.t('登录成功')); window.Router.replace(redirect);
+    }).catch(function () {
+      /* /user 失败不能让刚到手的令牌作废：设备码已被 GitHub 消费 */
+      window.Router.replace(redirect);
     });
   }
 
-  // 设备码轮询（简化：直接提示用户授权后重试换取令牌）
-  function postForm(url, data) {
-    var body = Object.keys(data).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(data[k]); }).join('&');
-    if (window.NativeBridge && typeof window.NativeBridge.http === 'function') {
-      return window.Native.http('POST', url, body, { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' })
-        .then(function (res) { var d = null; try { d = JSON.parse(res.body); } catch (e) {
-    try{window.__diagJs&&window.__diagJs("page-home.js",e)}catch(__diagIgnored){}} return d || {}; });
-    }
-    return fetch(url, { method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
-      .then(function (r) { return r.json(); });
+  function deviceFlow(host, redirect) {
+    UI.sheet({
+      title: window.I18n.t('设备码登录'),
+      body: '<p class="muted tiny">' +
+        window.I18n.t('需要你自己的 OAuth App Client ID（OAuth Apps → 勾选 Enable Device Flow）。授权后应用会自动换取访问令牌。') + '</p>' +
+        '<div class="field"><label>Client ID</label><input class="input" id="cid" placeholder="Iv1.xxxxxxxxxxxxxxxx"></div>' +
+        '<div id="dfbox"></div>',
+      foot: '<button class="btn primary" id="start">' + window.I18n.t('开始授权') + '</button>',
+      onMount: function () {
+        UI.$('#start').onclick = function () {
+          var cid = UI.$('#cid').value.trim();
+          if (!cid) return UI.toast(window.I18n.t('请填写 Client ID'));
+          dfStart(cid, UI.$('#dfbox'), redirect);
+        };
+      },
+      onClose: dfCancel
+    });
   }
 
   /* ================= 首页动态 ================= */

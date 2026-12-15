@@ -47,6 +47,10 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
 - 本版为 1.2.21 / 1002021 同版本换包，官方签名证书未变。
 - **加速9 换源**：`ghproxy.imciel.com`（CI 复测 429 限流）替换为
   `github.akams.cn`，仍放在第二组「候选」，界面名称与次序不变。
+- **Device Flow 做完整**（口径参照 SunsetRNE/Branchbase-Android）：
+  `page-home.js` 的设备码登录从「只申请码、直接找 access_token」的半成品
+  补成完整三段式；8 位用户码字符格 + 自动复制 + `user_code=` 预填授权页，
+  `device_code` 按 interval 轮询换令牌，错误码与瞬时失败按 GitHub 文档分类。
 
 ---
 

@@ -1771,6 +1771,23 @@
     "旧": "Old",
     "由": "by",
     "第": "",
+    /* Device Flow（page-home.js）：这些提示在英文界面走这张表 */
+    "在浏览器中打开下方地址并输入设备码完成授权：": "Open the address below in a browser and enter this device code:",
+    "等待授权…": "Waiting for authorization…",
+    "设备码约 ": "The code is valid for about ",
+    " 分钟内有效；授权后会自动完成登录，不用再点开始。": " minutes. Sign-in completes automatically after you authorize.",
+    "重新打开授权页": "Reopen authorization page",
+    "轮询过快，已放慢间隔…": "Polling too fast; slowing down…",
+    "网络暂时不可用，正在重试…": "Network temporarily unavailable, retrying…",
+    "设备码已过期，请重新发起授权。": "The device code expired. Start authorization again.",
+    "授权被拒绝，可重新发起或改用令牌登录。": "Authorization was denied. Retry or sign in with a token instead.",
+    "这个 OAuth App 没有启用 Device Flow：到 GitHub → Settings → Developer settings → OAuth Apps → 勾选 Enable Device Flow。": "This OAuth App has Device Flow disabled: GitHub → Settings → Developer settings → OAuth Apps → enable Device Flow.",
+    "Client ID 不正确，请检查后重试。": "Incorrect Client ID. Check it and retry.",
+    "设备授权失败，请检查网络或 Client ID 后重试。": "Device authorization failed. Check your network or Client ID and retry.",
+    "重新发起": "Start again",
+    "需要你自己的 OAuth App Client ID（OAuth Apps → 勾选 Enable Device Flow）。授权后应用会自动换取访问令牌。": "You need your own OAuth App Client ID (OAuth Apps → enable Device Flow). The app exchanges the token automatically after authorization.",
+    "开始授权": "Start authorization",
+    "正在换取访问令牌…": "Exchanging for access token…",
     "译": "Translated"
   };
   window.I18N_STRINGS = S;

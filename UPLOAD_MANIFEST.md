@@ -1,7 +1,7 @@
 # 源码与 APK 上传清单 · Buwrt/githup
 
 > 本文件由同步流程写入，用于直接核对「源码和 APK 到底传没传」。
-> 同步时间：2026-12-10（北京时间）
+> 同步时间：2026-12-15（北京时间）
 
 ## 这个库里有什么
 
@@ -15,22 +15,32 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`7cc427251996417353fa63700e386fb212732fc647b189924c55323d6a1afb0d`
-- APK 大小：`1341615` B
-- 源码指纹 `src_sha256`：`5a7bdc97734ef55da79f2756bc69c78ff45fc14dbe4983910f65a795ff12217c`
+- APK SHA-256：`91a74690af5bd24ed77acd6f4c2be854f8f243f8cc5f957983b4ddf595ef5bf9`
+- APK 大小：`1345691` B
+- 源码指纹 `src_sha256`：`5a2817c7d1c0abcb8e8f64fecc1a40a65c51f2c78c1c7677c563e65dab2db72b`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-下载通道「加速9」（界面名，MIRRORS 第 11 条 / 下标 10）换源：
-`https://ghproxy.imciel.com/` → `https://github.akams.cn/`。
-后者是免费的 URL 前缀型 GitHub 反向代理，多来源标注支持 Release / Raw /
-Archive；本机出口对所有第三方代理返回 403，无法逐字节验证，因此如实
-标为「未实测·待观察」，仍留在第二组候选，不置顶、不进已验证 10 条。
-序号、通道名「加速9」、VERIFY_COUNT、换道逻辑、直连兜底全部不变。
-tools/probe-channels.py 同步替换；CHANGELOG 里的历史实测记录保留作归档。
+**设备码登录入口做完整**（口径参照 SunsetRNE/Branchbase-Android 的
+`core/src/auth/oauth.rs` 与 `OAuthStateMachine.kt`）：
+只改 `app/src/main/assets/web/js/page-home.js` 与
+`app/src/main/assets/web/js/i18n-strings.js` 两个前端文件。
 
-同时保留上一轮的「错误日志一天只留一份」与 Sync fork 状态条自动消失。
+1. 正确展示 8 位 `user_code`：字符格、进屏静默复制、自动打开
+   `verification_uri?user_code=…`；点卡片可再复制一次。
+2. `device_code` 轮询换令牌：`POST /login/oauth/access_token`
+   带 `grant_type=urn:ietf:params:oauth:grant-type:device_code`，
+   按 `interval` 轮询直到拿到 `access_token`。
+
+配套口径：`authorization_pending` 继续、`slow_down` 间隔 +5s、
+`expired_token`/`access_denied`/`device_flow_disabled`/
+`incorrect_client_credentials` 给可行动的中文提示；429/5xx 不判死；
+flowId 单次消费 + 10 分钟硬上限，取消/关弹层即抹掉 device_code；
+`/user` 失败不作废已到手的令牌。只发公开 client_id，无 client_secret。
+
+保留上一轮的「加速9 换源 github.akams.cn」「错误日志一天只留一份」
+与 Sync fork 状态条自动消失。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。
