@@ -51,6 +51,10 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
   `page-home.js` 的设备码登录从「只申请码、直接找 access_token」的半成品
   补成完整三段式；8 位用户码字符格 + 自动复制 + `user_code=` 预填授权页，
   `device_code` 按 interval 轮询换令牌，错误码与瞬时失败按 GitHub 文档分类。
+- **应用库叠加 Release 窗口**（口径参照 komi-store/komi-store）：
+  同一 owner/repo 上新增 `/releases?per_page=10` 窗口与多信号裁决，
+  纯数字构建号 tag / 短 commit hash 版本号的仓库也能正确提示更新；
+  原 `/releases/latest`、台账、存储匹配优先、更新角标一字节未删。
 
 ---
 

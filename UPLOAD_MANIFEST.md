@@ -1,7 +1,7 @@
 # 源码与 APK 上传清单 · Buwrt/githup
 
 > 本文件由同步流程写入，用于直接核对「源码和 APK 到底传没传」。
-> 同步时间：2026-12-15（北京时间）
+> 同步时间：2026-12-20（北京时间）
 
 ## 这个库里有什么
 
@@ -15,32 +15,40 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`91a74690af5bd24ed77acd6f4c2be854f8f243f8cc5f957983b4ddf595ef5bf9`
-- APK 大小：`1345691` B
-- 源码指纹 `src_sha256`：`5a2817c7d1c0abcb8e8f64fecc1a40a65c51f2c78c1c7677c563e65dab2db72b`
+- APK SHA-256：`bce6c954fde21b442c02fdf3391678c80124a99454bda4e0af8585acc73d8118`
+- APK 大小：`1348191` B
+- 源码指纹 `src_sha256`：`c62eea3e087e9b3a339c2b268c710fa8734cae4f8d20b2590ab5a47ddad0c2d2`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**设备码登录入口做完整**（口径参照 SunsetRNE/Branchbase-Android 的
-`core/src/auth/oauth.rs` 与 `OAuthStateMachine.kt`）：
-只改 `app/src/main/assets/web/js/page-home.js` 与
-`app/src/main/assets/web/js/i18n-strings.js` 两个前端文件。
+**应用库叠加 Release 窗口 + 多信号裁决**（口径参照
+`komi-store/komi-store` 的 `InstalledAppsRepositoryImpl` / `GithubReleaseWindow` /
+`UpdateVerdict` / `VersionMath`），不改表结构、不取消任何现有机制。
+只动 `app/src/main/assets/web/js/page-library.js` 与
+`app/src/main/java/com/hubmobile/app/AppLibrary.java` 两个文件。
 
-1. 正确展示 8 位 `user_code`：字符格、进屏静默复制、自动打开
-   `verification_uri?user_code=…`；点卡片可再复制一次。
-2. `device_code` 轮询换令牌：`POST /login/oauth/access_token`
-   带 `grant_type=urn:ietf:params:oauth:grant-type:device_code`，
-   按 `interval` 轮询直到拿到 `access_token`。
+为什么：FolkPatch 的 tag 是纯数字构建号（115478）、APK 的 versionName 是
+短 commit hash（c458d7e1），两套体系 `codeOf` 都认不出来，旧链路
+`vCode > curCode` 恒为 0 > 115477 → 永远报无更新；komi 靠 Release 窗口、
+资产绑定与 published_at / digest / versionCode 多信号裁决能判出来。
 
-配套口径：`authorization_pending` 继续、`slow_down` 间隔 +5s、
-`expired_token`/`access_denied`/`device_flow_disabled`/
-`incorrect_client_credentials` 给可行动的中文提示；429/5xx 不判死；
-flowId 单次消费 + 10 分钟硬上限，取消/关弹层即抹掉 device_code；
-`/user` 失败不作废已到手的令牌。只发公开 client_id，无 client_secret。
+叠加内容：
+1. `/repos/{o}/{r}/releases?per_page=10`，按 published_at 降序；
+   预发布双重判定（flag 或 tag 标记任一命中即算）。
+2. 窗口内逐个解析可安装 APK，最新一版没包就回退到更旧的一版；
+   附加身份闸，避免「只有一份 APK 就信它」把别的应用选进来。
+3. 多信号裁决：tag / 构建号 / versionCode / published_at /
+   releaseId / assetId / digest / skipped_tag；空窗口 = 拉取失败，
+   保留旧状态并回落原来的 `/releases/latest`。
+4. `libSetLatest` 多带一个可选 `windowNewer`（旧版无此字段默认 false）；
+   `vCode` 增加构建号兜底；短 commit hash 不再被当成身份词。
 
-保留上一轮的「加速9 换源 github.akams.cn」「错误日志一天只留一份」
-与 Sync fork 状态条自动消失。
+不取消：台账、`/releases/latest`、存储匹配优先、codeOf / pickAsset、
+变体 / ABI / 正则 / 跳过此版 / 忽略更新、`libUpdateCount` 角标全部保留。
+
+保留上一轮的「设备码登录做完整」「加速9 换源 github.akams.cn」
+「错误日志一天只留一份」与 Sync fork 状态条自动消失。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

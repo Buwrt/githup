@@ -439,6 +439,11 @@ public class AppLibrary extends SQLiteOpenHelper {
             String url = o.optString("url", "");
             long size = o.optLong("size", 0L);
             String notes = o.optString("notes", "");
+            /* 叠加的 Release 窗口裁决结果（komi-store 口径）：前端用
+               tag / 构建号 / versionCode / published_at / releaseId / assetId
+               多信号判出"要更新了"时置 true。旧版没有这个字段，optBoolean
+               默认 false —— 老链路一字节不变；skipped / ignore 仍在后面覆盖。 */
+            boolean windowNewer = o.optBoolean("windowNewer", false);
 
             SQLiteDatabase db = getWritableDatabase();
             Cursor c = null;
@@ -476,6 +481,7 @@ public class AppLibrary extends SQLiteOpenHelper {
             if (latestCode > 0 && instCode > 0) newer = latestCode > instCode;
             else if (latestCode > 0 && instCode == 0 && !curTag.isEmpty()) newer = vCode > curCode;
             else if (latestCode == 0 && instCode == 0) newer = !tag.equals(curTag) && !tag.isEmpty();
+            if (windowNewer) newer = true;   // 窗口多信号裁决（叠加，不替换上面三分支）
             if (skipped != null && skipped.equals(tag)) newer = false;
             if (ignore == 1) newer = false;
 

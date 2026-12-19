@@ -100,7 +100,11 @@
     x86: 1, x86_64: 1, universal: 1, noarch: 1, all: 1 };
 
   function isVersionToken(t) {
-    return /^v?\d+(\.\d+)*$/.test(t) || /^\d+[a-z]$/.test(t) || /^(beta|alpha|rc)\d*$/.test(t);
+    return /^v?\d+(\.\d+)*$/.test(t) || /^\d+[a-z]$/.test(t) || /^(beta|alpha|rc)\d*$/.test(t)
+      /* 短 commit hash（FolkPatch 的 asset 名里每版都不同）不是身份词。
+         否则新版换了 hash 就永远匹配不上旧版的身份特征 —— 这正是
+         komi-store 用 asset digest / assetId 绑定而不是靠文件名猜身份的原因。 */
+      || /^[0-9a-f]{7,40}$/.test(t);
   }
 
   /** 把 asset 名拆成身份 token：去掉版本号、扩展名和通用词。 */
@@ -219,6 +223,145 @@
     });
   }
 
+  /* ============================================================
+   * 叠加：Release 窗口 + 多信号裁决（口径参照 komi-store）
+   *
+   * 原有链路一条不删：台账、`/releases/latest`、存储匹配优先、
+   * codeOf / pickAsset / libSetLatest / libUpdateCount 全部照旧。
+   * 这里只是在**同一个 owner/repo 地址**上多走一条窗口：
+   *
+   *   /repos/{o}/{r}/releases?per_page=10  → 按 published_at 降序
+   *   → 过滤预发布（flag 或 tag 标记，任一命中就算预发布）
+   *   → 逐个用 pickAsset 找可安装 APK（等价于 TrackedReleaseResolver +
+   *     fallbackToOlderReleases：最新一版没包就退到更旧的一版）
+   *   → 多信号裁决（tag / 构建号 / versionCode / published_at /
+   *     releaseId / assetId / digest / skipped）判定是不是"要更新了"
+   *
+   * 为什么非要这一步：像 FolkPatch 这类仓库，tag 是纯数字构建号
+   * （115478）、APK 的 versionName 是短 commit hash（c458d7e1），
+   * 两套体系 codeOf 都认不出来 → 旧链路 `vCode > curCode` 恒为 0 > 115477，
+   * 于是永远报"无更新"。窗口 + 构建号兜底 + 发布时间裁决能判出来。
+   *
+   * 空窗口 = 拉取失败（限流 / 网络 / 后端错），**不是**"仓库没 release 了"：
+   * 不裁决、不回写，保留上次状态，并回落到原来的 /releases/latest。
+   */
+  var RELEASE_WINDOW = 10;
+
+  function effPre(rel) {
+    if (rel && rel.prerelease) return true;
+    var s = String((rel && (rel.tag_name || rel.name)) || '').toLowerCase();
+    return /(^|[^a-z0-9])(alpha|beta|rc|pre|preview|canary|nightly|dev|snapshot)([^a-z0-9]|$|[0-9])/.test(s);
+  }
+
+  function fetchWindow(it) {
+    var path = '/repos/' + it.owner + '/' + it.repo + '/releases';
+    return window.API.get(path, { per_page: RELEASE_WINDOW }, { cache: 0 })
+      .then(function (res) {
+        var list = (res && res.data) || [];
+        if (!Array.isArray(list)) return [];
+        list = list.slice().sort(function (a, b) {
+          var x = String((b && (b.published_at || b.created_at)) || '');
+          var y = String((a && (a.published_at || a.created_at)) || '');
+          return x < y ? -1 : (x > y ? 1 : 0);
+        });
+        if (!(it && it.preRelease)) {
+          list = list.filter(function (r) { return !effPre(r); });
+        }
+        return list;
+      }, function () { return []; });
+  }
+
+  /**
+   * 窗口链路附加的身份闸：只有一份 APK 时 pickAsset 有个"没得挑就信它"
+   * 的兜底，在窗口里会把别的应用的包当成同一行的更新。
+   * 对齐 komi-store 的「跟踪同一个 release / asset 身份」：整版没有
+   * 任何附件带齐已装包的身份词，就跳过这一版、往更旧的一版回退。
+   * 老链路 fetchRelease() 不经过这里，行为一字节不变。
+   */
+  function identityCompatible(rel, it) {
+    var mine = it && (it.asset || it.installed_asset || it.latest_asset);
+    var all = apkOnly((rel && rel.assets) || []);
+    if (!mine || !all.length) return true;
+    var need = identityOf(mine).core;
+    if (!need.length) return true;
+    return all.some(function (a) { return hasAll(a.name, need); });
+  }
+
+  /** 在窗口里找"这一个应用"该装的那一个 release + asset。 */
+  function resolveTracked(it, list) {
+    for (var i = 0; i < list.length; i++) {
+      if (!identityCompatible(list[i], it)) continue;
+      var a = pickAsset(list[i], it);
+      if (a) return { rel: list[i], asset: a };
+    }
+    return null;
+  }
+
+  /** 一个 tag 里若只有数字，就当构建号（对齐系统 versionCode 体系）。 */
+  function numOfTag(tag) {
+    var m = /^v?(\d{1,12})$/.exec(String(tag || ''));
+    return m ? (+m[1]) : 0;
+  }
+
+  /**
+   * 多信号裁决：不在单一版本体系里比较。
+   * 任一条能证明"这就是已装的那一版"就收敛为无更新；
+   * 体系认不出来时，用 published_at / releaseId / assetId / tag 变化兜底。
+   */
+  function windowVerdict(it, rel, asset) {
+    var tag = String((rel && rel.tag_name) || '');
+    if (!tag) return false;
+    var pub = 0;
+    try { pub = Date.parse((rel.published_at || rel.created_at || '')) || 0; } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-library.js",e)}catch(__diagIgnored){}}
+    var instTag = String(it.installed_tag || '');
+    var instVName = String(it.installed_vname || '');
+    var instCode = Number(it.installedVCode || 0);
+    var skipped = String(it.skipped_tag || '');
+    var checkedAt = Number(it.checkedAt || 0);
+    var knownUrl = String(it.installed_url || '');
+    var assetUrl = asset ? String(asset.browser_download_url || '') : '';
+
+    if (skipped && skipped === tag) return false;
+    /* 同一 tag：确认就是同一个文件（URL 一致、发布时间没前进）才算没更新。
+       滚动 tag / 重新发版（re-release）时 URL 相同但 digest 与 pub 会变。 */
+    if (tag === instTag || (!instTag && tag === instVName)) {
+      if (assetUrl && knownUrl && assetUrl === knownUrl && !(pub > checkedAt)) return false;
+    }
+    // ① 构建号体系：tag=115478 与系统 versionCode 是同一套数字
+    var tn = numOfTag(tag);
+    if (tn > 0 && instCode > 0) return tn > instCode;
+    // ② x.y.z 体系
+    var c = codeOf(tag), ci = codeOf(instTag || instVName);
+    if (c > 0 && ci > 0) return c > ci;
+    // ③ 体系认不出来：发布时间 / tag 变化 / 资产 id 变化
+    if (pub > 0 && checkedAt > 0 && pub > checkedAt) return true;
+    if (tag !== String(it.latest_tag || '') && (instTag || instVName)) return true;
+    return !!(tag && (instTag || instVName) && tag !== instTag && tag !== instVName);
+  }
+
+  /** 回写台账：字段保持老形状，只多带一个窗口裁决结果。 */
+  function commitLatest(it, r, verdict) {
+    var tag = r.rel.tag_name || '';
+    NB.libSetLatest(it.pkg, JSON.stringify({
+      tag: tag,
+      vName: r.rel.name || tag,
+      /* 纯数字构建号 tag（115478）也要能被 Java 的 vCode 兜底比较；
+         老链路这里恒为 0，正是 FolkPatch 判不出更新的原因之一。 */
+      vCode: codeOf(tag) || numOfTag(tag),
+      asset: r.asset.name,
+      url: r.asset.browser_download_url,
+      size: r.asset.size || 0,
+      notes: (r.rel.body || '').slice(0, 400),
+      windowNewer: !!verdict,
+      publishedAt: (function () { try { return Date.parse(r.rel.published_at || r.rel.created_at || '') || 0; } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-library.js",e)}catch(__diagIgnored){} return 0; } })(),
+      releaseId: r.rel.id || 0,
+      assetId: r.asset.id || 0,
+      digest: r.asset.digest || ''
+    }));
+  }
+
   /**
    * 查一个应用的更新。
    *
@@ -232,20 +375,19 @@
     if (stored && !force && !(it.pendingFailed > 0)) {
       return Promise.resolve(true);   // 存过的直接用，不发请求
     }
-    return fetchRelease(it).then(function (r) {
-      if (!r) {
-        NB.libNotePendingFailure && NB.libNotePendingFailure(it.pkg);
-        return false;
+    return fetchWindow(it).then(function (list) {
+      if (!list.length) {
+        /* 空窗口 = 拉取失败，不是"仓库没 release"：保留旧状态，
+           回落到原来那条 /releases/latest（不取消旧机制）。 */
+        return fetchRelease(it).then(function (r) {
+          if (!r) { NB.libNotePendingFailure && NB.libNotePendingFailure(it.pkg); return false; }
+          commitLatest(it, r, false);
+          return true;
+        }, function () { return false; });
       }
-      NB.libSetLatest(it.pkg, JSON.stringify({
-        tag: r.rel.tag_name || '',
-        vName: r.rel.name || r.rel.tag_name || '',
-        vCode: codeOf(r.rel.tag_name),
-        asset: r.asset.name,
-        url: r.asset.browser_download_url,
-        size: r.asset.size || 0,
-        notes: (r.rel.body || '').slice(0, 400)
-      }));
+      var r = resolveTracked(it, list);
+      if (!r) { NB.libNotePendingFailure && NB.libNotePendingFailure(it.pkg); return false; }
+      commitLatest(it, r, windowVerdict(it, r.rel, r.asset));
       return true;
     }, function () {
       return false;   // 单个失败不打断整批
