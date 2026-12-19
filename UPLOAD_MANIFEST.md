@@ -15,40 +15,43 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`bce6c954fde21b442c02fdf3391678c80124a99454bda4e0af8585acc73d8118`
-- APK 大小：`1348191` B
-- 源码指纹 `src_sha256`：`c62eea3e087e9b3a339c2b268c710fa8734cae4f8d20b2590ab5a47ddad0c2d2`
+- APK SHA-256：`6239ec7ca542fd8172a83ab6be949145612a62ae3f01ecff910e9f45844d79e7`
+- APK 大小：`1351739` B
+- 源码指纹 `src_sha256`：`8da97d502422aead4ee1446805a7389128371ee9a745bd2d6ed4a65be486e58f`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**应用库叠加 Release 窗口 + 多信号裁决**（口径参照
-`komi-store/komi-store` 的 `InstalledAppsRepositoryImpl` / `GithubReleaseWindow` /
-`UpdateVerdict` / `VersionMath`），不改表结构、不取消任何现有机制。
-只动 `app/src/main/assets/web/js/page-library.js` 与
-`app/src/main/java/com/hubmobile/app/AppLibrary.java` 两个文件。
+**应用库不用点「检查更新」也能先知道新版**：把 Release 窗口检测挂到
+`NotifWatchReceiver` 已有的 15 分钟后台轮询链上，不改 Manifest、不新增权限。
+新增 `app/src/main/java/com/hubmobile/app/ReleaseWatch.java`，改
+`NotifWatchReceiver.java` / `app.js` / `page-user.js` / `page-library.js`。
 
-为什么：FolkPatch 的 tag 是纯数字构建号（115478）、APK 的 versionName 是
-短 commit hash（c458d7e1），两套体系 `codeOf` 都认不出来，旧链路
-`vCode > curCode` 恒为 0 > 115477 → 永远报无更新；komi 靠 Release 窗口、
-资产绑定与 published_at / digest / versionCode 多信号裁决能判出来。
+原状：静默检查被 LibBadge.refresh(6h) 节流，且只在 WebView 活着
+（App 前台）由 30 分钟 setInterval 触发；后台那条 15 分钟链只问
+/notifications。灭屏、锁屏、App 没打开时一轮都不会跑 → 必须自己点。
 
 叠加内容：
-1. `/repos/{o}/{r}/releases?per_page=10`，按 published_at 降序；
-   预发布双重判定（flag 或 tag 标记任一命中即算）。
-2. 窗口内逐个解析可安装 APK，最新一版没包就回退到更旧的一版；
-   附加身份闸，避免「只有一份 APK 就信它」把别的应用选进来。
-3. 多信号裁决：tag / 构建号 / versionCode / published_at /
-   releaseId / assetId / digest / skipped_tag；空窗口 = 拉取失败，
-   保留旧状态并回落原来的 `/releases/latest`。
-4. `libSetLatest` 多带一个可选 `windowNewer`（旧版无此字段默认 false）；
-   `vCode` 增加构建号兜底；短 commit hash 不再被当成身份词。
+1. checkOnce 的 finally 里顺带跑 ReleaseWatch.check()，通知链路中途
+   return 也不会跳过；独立吞异常，不影响原轮询与链式调度。
+2. 每个 owner/repo 一次 `/releases?per_page=10`，带 If-None-Match；
+   304 不耗 GitHub 配额，所以 15 分钟一轮几乎零成本。
+3. 与前端同口径的窗口裁决：预发布双重判定、窗口内回退找 APK、
+   tag/构建号/versionCode/published_at/releaseId/assetId/digest/skipped 多信号。
+4. 发现新包 → lib.setLatest 写台账 has_update → 角标；并发系统通知
+   （专用 channel githup_release_updates），点通知用 route extra 直达 /library。
+5. 前台：LibBadge 节流 6 小时 → 15 分钟，角标 5 分钟刷一次本地台账，
+   visibilitychange 回前台立即刷新（后台已写台账则秒显）。
 
-不取消：台账、`/releases/latest`、存储匹配优先、codeOf / pickAsset、
-变体 / ABI / 正则 / 跳过此版 / 忽略更新、`libUpdateCount` 角标全部保留。
+不取消：台账、`/releases/latest`、存储匹配优先、「检查更新 / 检查全部」菜单、
+`libUpdateCount` 角标、GitHub 通知后台轮询与链式调度全部保留。
 
-保留上一轮的「设备码登录做完整」「加速9 换源 github.akams.cn」
-「错误日志一天只留一份」与 Sync fork 状态条自动消失。
+边界：GitHub 不向客户端推送 Release 事件（Webhook 需自建服务器），
+所以是 15 分钟级准实时 + 系统通知，Doze / 部分 ROM 可能推迟。
+
+保留上一轮的「应用库叠加 Release 窗口」「设备码登录做完整」
+「加速9 换源 github.akams.cn」「错误日志一天只留一份」
+与 Sync fork 状态条自动消失。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

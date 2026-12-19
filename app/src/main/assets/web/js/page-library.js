@@ -1072,7 +1072,11 @@
      */
     refresh: function (minGapMs) {
       if (!has()) return Promise.resolve(0);
-      var gap = minGapMs || 6 * 3600 * 1000;
+      /* 默认 15 分钟（与后台 NotifWatchReceiver 的链同频）。以前是 6 小时，
+         且只有 WebView 活着才跑 —— 灭屏/锁屏期间一轮都没有，体感就是
+         「还得自己点检查更新」。后台链 + ETag 条件请求（304 不耗配额）
+         已经兜住准实时，这里只是让前台也能及时把台账结果画出来。 */
+      var gap = minGapMs || 15 * 60 * 1000;
       try {
         if (Date.now() - (NB.libOldestCheckedAt() || 0) < gap) {
           return Promise.resolve(NB.libUpdateCount() || 0);

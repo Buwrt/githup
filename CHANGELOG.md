@@ -55,6 +55,10 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
   同一 owner/repo 上新增 `/releases?per_page=10` 窗口与多信号裁决，
   纯数字构建号 tag / 短 commit hash 版本号的仓库也能正确提示更新；
   原 `/releases/latest`、台账、存储匹配优先、更新角标一字节未删。
+- **后台感知应用库新版**：Release 窗口检测挂到 NotifWatchReceiver
+  的 15 分钟后台链，ETag 条件请求（304 不耗配额），发现新包写回台账并发
+  系统通知，点通知直达应用库；前台角标节流 6 小时 → 15 分钟。
+  不用再点「检查更新」，原来的手动入口与角标机制全部保留。
 
 ---
 

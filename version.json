@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-20",
-  "size": 1348191,
-  "sha256": "bce6c954fde21b442c02fdf3391678c80124a99454bda4e0af8585acc73d8118",
-  "src_sha256": "c62eea3e087e9b3a339c2b268c710fa8734cae4f8d20b2590ab5a47ddad0c2d2",
-  "notes": "githup v1.2.21（同版本换包）；应用库在同一个 owner/repo 地址上叠加 komi-store 口径的 Release 窗口 + 多信号裁决：/releases?per_page=10 按发布时间排序、预发布双重判定、窗口内回退找可安装 APK，用 tag / 构建号 / versionCode / published_at / releaseId / assetId / digest / 跳过版判定是否要更新；原台账、/releases/latest、存储匹配优先、libUpdateCount 角标全部保留。解决纯数字构建号 tag（如 115478）与短 commit hash 版本号（如 c458d7e1）都认不出、永远不报更新的问题；空窗口保留旧状态并回落老链路。设备码登录做完整、错误日志一天一份、Sync fork 状态条自动消失均保留；三库统一发放 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1351739,
+  "sha256": "6239ec7ca542fd8172a83ab6be949145612a62ae3f01ecff910e9f45844d79e7",
+  "src_sha256": "8da97d502422aead4ee1446805a7389128371ee9a745bd2d6ed4a65be486e58f",
+  "notes": "githup v1.2.21（同版本换包）；应用库不用点「检查更新」也能先知道新版：把 Release 窗口检测挂到 NotifWatchReceiver 已有的 15 分钟后台轮询链（setAndAllowWhileIdle + goAsync + WakeLock + 开机/覆盖安装/回前台续链）上，每个 owner/repo 带 ETag 的 If-None-Match 条件请求，304 不耗配额；发现新包即写回台账 has_update 并发系统通知，点通知直达应用库。前台角标节流从 6 小时降到 15 分钟、5 分钟刷一次本地台账、回前台立即刷新。原有台账、/releases/latest、存储匹配优先、检查更新菜单、角标机制全部保留。设备码登录做完整、加速9 换源、错误日志一天一份、Sync fork 状态条自动消失均保留；三库统一发放 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

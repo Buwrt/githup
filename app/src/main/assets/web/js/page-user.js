@@ -1328,7 +1328,7 @@ var ed = UI.$('#edit', host);
       + (n > 0 ? '' : 'display:none') + '">' + (n > 0 ? n : '') + '</span>';
     setTimeout(function () {
       if (!window.LibBadge || !window.LibBadge.refresh) return;
-      window.LibBadge.refresh(6 * 3600 * 1000).then(function (m) {
+      window.LibBadge.refresh(15 * 60 * 1000).then(function (m) {
         var el = document.querySelector('.lib-badge');
         if (!el) return;
         if (m > 0) { el.textContent = m; el.style.display = ''; }

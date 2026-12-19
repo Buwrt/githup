@@ -333,6 +333,11 @@ public class NotifWatchReceiver extends BroadcastReceiver {
             Log.w(TAG, "检查通知异常: " + t);
         } finally {
             if (wl != null) { try { wl.release(); } catch (Throwable ignored) { } }
+            /* 叠加：同一条 15 分钟后台链上，顺带查一次应用库的 Release 窗口。
+               放在 finally 里 —— 通知那条路中途 return（首次只记不发、
+               没有权限、没有新通知）也不能把它跳过。独立吞异常，
+               绝不影响通知轮询本身与下面的链式调度。 */
+            try { ReleaseWatch.check(ctx, token); } catch (Throwable ignored) { }
             /* 链式调度：干完这一轮，排下一轮。
                放在 finally 里 —— 就算这轮请求失败/抛异常，链也不能断。 */
             try { scheduleAfter(ctx, INTERVAL_MS); } catch (Throwable ignored) { }

@@ -1000,7 +1000,7 @@
         if (!window.LibBadge) { this.updateLibBadge(0); return; }
         this.updateLibBadge(window.LibBadge.count());
         var self = this;
-        window.LibBadge.refresh(6 * 3600 * 1000).then(function (m) {
+        window.LibBadge.refresh(15 * 60 * 1000).then(function (m) {
           self.updateLibBadge(m);
         });
       } catch (e) {
@@ -1578,10 +1578,11 @@
       try { if (window.Onboarding) window.Onboarding.autoStart(); } catch (e) {
     try{window.__diagJs&&window.__diagJs("app.js",e)}catch(__diagIgnored){} /* 引导挂了也不能影响启动 */ }
       setInterval(function () { App.refreshBadge(); }, 120000);
-      /* 应用库更新不用两分钟一查：仓库发版没那么频繁，30 分钟
-         一次足够，也省 GitHub 配额。LibBadge 内部还有 6 小时节流，
-         所以这里大部分调用其实只查一次本地表就返回了。 */
-      setInterval(function () { App.refreshLibBadge(); }, 1800000);
+      /* 应用库角标 5 分钟刷一次：读的是本地台账，毫秒级、零请求。
+         真正联网的窗口检查由 LibBadge 的 15 分钟节流把关，且后台
+         NotifWatchReceiver 那轮已用 ETag 条件请求写过台账 ——
+         所以这里大部分调用只是把后台发现的新版立刻画到底栏上。 */
+      setInterval(function () { App.refreshLibBadge(); }, 300000);
       /* 右上角下载入口的角标：2 秒一刷（没入口时函数自己立刻返回，不打扰） */
       setInterval(function () { App.refreshDownloadBadge(); }, 2000);
 
@@ -1604,6 +1605,11 @@
           if (!document.hidden && window.Updater) {
             try { window.Updater.resumeCheck(); } catch (e) {
     try{window.__diagJs&&window.__diagJs("app.js",e)}catch(__diagIgnored){} /* 忽略 */ }
+          }
+          /* 回前台立刻把后台那轮写进台账的新版画到角标上 */
+          if (!document.hidden) {
+            try { App.refreshLibBadge(); } catch (e) {
+    try{window.__diagJs&&window.__diagJs("app.js",e)}catch(__diagIgnored){} }
           }
         });
       } catch (e) {
