@@ -15,54 +15,48 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`5f974b4188abb975511ea7f1eb9ed033b5ef4a21109eb853620bb008fd46952f`
-- APK 大小：`1414851` B
-- 源码指纹 `src_sha256`：`01c89c5a25d59b1f626843f4b58ac28e20ebf06eb5fb866f0f50ff9703d288e2`
+- APK SHA-256：`bb6f84371c27ef4cbd01419f3400c13af8d5efbef408fa3a0ee41e97050266fe`
+- APK 大小：`1415263` B
+- 源码指纹 `src_sha256`：`d2f8e24a03c991234185aba12aa035ed06c3822fffc068118ce7cd73f9b14ed0`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**官网功能完整形态收口**：逐项核查、修虚构、补打折、删占位
+**不存在的接口：功能全部取消；打折的真接口：必须制作在合适位置**
 
-核查方式：对 GitHub GraphQL `Mutation` 做 introspection（286 个 mutation），
-并对照 REST 官方文档逐个端点核实，不靠猜。
+### 一、整段取消（不换名续做）
 
-### 一、修掉两处「写了但根本不存在」的接口
-
-| 原写法 | 真实情况 |
+| 取消的功能 | 原本的问题 |
 |---|---|
-| `lockDiscussion` / `unlockDiscussion` | 不存在；真名 `lockLockable` /
-`unlockLockable`，输入字段 `lockableId`（不是 `discussionId`） |
-| `/repos/{F}/copilot/agent-tasks` | 不存在；真端点
-`GET/POST /agents/repos/{owner}/{repo}/tasks`（公开预览） |
-| `assignees: [copilot-swe-agent]` | 官方要求 `copilot-swe-agent[bot]`，
-少了 `[bot]` 会 422 |
+| 讨论「锁定 / 解锁」 | 当初用的 `lockDiscussion` / `unlockDiscussion`
+  在 GraphQL Mutation 里不存在；上一轮换成了 `lockLockable`，本轮按口径整个删掉 |
+| Copilot「任务状态」（列表 / 详情） | 当初用的
+  `/repos/.../copilot/agent-tasks` 不存在；上一轮换成了
+  `/agents/repos/.../tasks`，本轮按口径整个删掉 |
 
-### 二、补齐打折的能力（都核实为真接口）
+连带清掉：菜单项、mutation 常量、`viewerCanLock` 查询字段、`data-ct` 绑定、
+讨论页标题里的「锁定」字样、8 条废弃英文词条。
 
-- **Projects**：新增 `updateProjectV2ItemPosition` 拖拽排序（上移 / 下移，
-  `afterId` 省略即置顶）、`unarchiveProjectV2Item` 取消归档、
-  `updateProjectV2DraftIssue` 草稿编辑、`createProjectV2Field` /
-  `deleteProjectV2Field` 字段增删、`updateProjectV2View` 视图布局。
-  文件头原先误写「拖拽做不到」已订正；议题置顶 `pinIssue`/`unpinIssue`
-  本来就在 `issue-extras.js` 里，不再列为做不到。
-- **代码搜索**：改用 `application/vnd.github.text-match+json`，
-  结果卡片显示 `text_matches` 命中片段（官网那个代码预览就是它）。
-- **Codespaces**：新增转发端口列表与端口可见性修改。
-- **Copilot**：指派表单补模型 / 自定义代理；新增「启动任务」
-  （`POST /agents/repos/.../tasks`，可自动开 PR）、任务详情与产物 PR 跳转。
+### 二、打折但真实存在的接口：保留 + 放到合适位置
 
-### 三、官网没开放接口的，按口径不制作
+| 能力 | 入口位置（页顶新增能力指引条写明） |
+|---|---|
+| Projects 上移/下移、取消归档、编辑草稿 | 项目看板 → 点条目 → 菜单 |
+| Projects 字段管理、视图设置 | 项目看板 → ⋯ 项目操作 |
+| 代码搜索命中片段（text-match） | 代码搜索页，结果卡片直接显示 |
+| Codespaces 转发端口 / 改可见性 | Codespaces 页 → 点某个 Codespace → 转发的端口 |
+| Copilot 启动任务（模型 / 自定义代理 / 自动开 PR） | Copilot 页 →「启动任务」页签 |
 
-删除「通知推送」说明页及其设置入口 / 顶层路由，删除「远程登出会话」说明块。
-Copilot Chat 对话、真·服务器推送、Wiki/blame/compare、Projects 工作流
-（GraphQL 只有 `deleteProjectV2Workflow`，没有创建 / 更新写接口）
-仍不摆任何假按钮，只在文件头如实列明。
+四个页面顶部统一加一条能力指引，用户不用猜藏在哪层弹层里。
 
-保留：Discussions 全套、Insights、Security、高级设置、PR 完整形态、
-设备锁双通道、归类修正、讨论区 GraphQL 修复、MIUIX 视觉层等全部不变。
+保留：指派 Issue 给 Copilot（官方 `copilot-swe-agent[bot]`）、
+Discussions 全套、Insights、Security、高级设置、PR 完整形态、
+设备锁双通道、归类修正、MIUIX 视觉层等全部不变。
 
-验证：36 项静态断言 + 9 个页面 jsdom 渲染冒烟全过，`node --check` 全过。
+官网没开放接口的 Copilot Chat、真·服务器推送、远程登出会话、
+Wiki/blame/compare、Projects 工作流仍不摆假按钮。
+
+验证：52 项静态断言 + 9 个页面 jsdom 渲染冒烟全过，`node --check` 全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

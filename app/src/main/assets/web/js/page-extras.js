@@ -17,7 +17,7 @@
  *   六、代码搜索：高级限定、分页、命中预览、结果跳转
  *   七、Codespaces：机器规格、分支、启动/停止/删除、密钥、端口、计费说明
  *   八、Copilot 云代理：suggestedActors 探测、把 Issue 指派给 Copilot、
- *      任务状态；Copilot Chat 对话仍无公开接口
+ *      用提示词启动任务；Copilot Chat 对话仍无公开接口
  *   九、PR：改动文件、diff、编辑/新建/删除文件、行内评论、suggestion、
  *      审阅（批准/请求修改/评论）、解决对话、请求审阅者、合并/开关
  *   十、设备锁：BiometricPrompt + 系统锁屏备用 + 遮罩防绕过
@@ -27,8 +27,10 @@
  *   Projects 工作流（GraphQL 只有 deleteProjectV2Workflow，没有创建/更新写接口）。
  * 已用 GraphQL introspection 核实存在并补齐的：Projects 拖拽排序
  *   （updateProjectV2ItemPosition）、议题置顶（pinIssue / unpinIssue，见 issue-extras.js）。
- * 本轮同时修掉两处虚构接口：lockDiscussion / unlockDiscussion 真名是
- *   lockLockable / unlockLockable；Copilot 任务列表真端点是 /agents/repos/.../tasks。
+ * 本轮按「不存在的接口，功能全部取消」：讨论锁定/解锁、Copilot 任务状态
+ *   （列表 / 详情）两个功能整段删除，不换名续做。
+ * 按「打折的接口存在，必须制作在合适位置」：Projects 拖拽/字段/视图、代码搜索
+ *   text-match、Codespaces 端口、Copilot 启动任务均保留，并在各页顶部写明入口。
  * ============================================================ */
 (function () {
   'use strict';
@@ -48,6 +50,8 @@ function head(title, sub) {
     '<div class="tiny muted" style="margin-top:6px">' + esc(sub || '') + '</div></div>';
 }
 function note(msg) { return '<div class="set-note" style="margin:10px 0;line-height:1.7">' + esc(msg) + '</div>'; }
+/* 打折能力的位置指引：真实接口不能只藏在菜单里，页面顶部直接写明去哪点。 */
+function capBar(msg) { return '<div class="card" style="padding:10px 12px;margin-bottom:12px"><div class="tiny muted" style="line-height:1.7">' + esc(msg) + '</div></div>'; }
 function fail(box, e, why) {
   var raw = errText(e);
   var hint = /403|FORBIDDEN|INSUFFICIENT/i.test(raw) ? t('这个操作需要相应权限，检查令牌权限范围后重试。')
@@ -124,17 +128,13 @@ function confirmThen(title, msg, btn, danger, fn) {
   var REACTIONS = ['THUMBS_UP','THUMBS_DOWN','LAUGH','HOORAY','CONFUSED','HEART','ROCKET','EYES'];
   var REACT_ICON = { THUMBS_UP: '👍', THUMBS_DOWN: '👎', LAUGH: '😄', HOORAY: '🎉', CONFUSED: '😕', HEART: '❤️', ROCKET: '🚀', EYES: '👀' };
   var DISC_LIST = 'query($o:String!,$r:String!,$order:DiscussionOrder,$cat:ID){repository(owner:$o,name:$r){id hasDiscussionsEnabled discussionCategories(first:50){nodes{id name emoji} } discussions(first:50,orderBy:$order,categoryId:$cat){nodes{number title bodyText upvoteCount isAnswered closed locked isPinned createdAt updatedAt author{login} category{id name} labels(first:10){nodes{id name color}} comments{totalCount} reactionGroups{content viewerHasReacted users{totalCount}} viewerHasUpvoted}}}}';
-  var DISC_ONE = 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){discussion(number:$n){id number title body bodyText isAnswered closed locked isPinned createdAt updatedAt viewerCanUpdate viewerCanDelete viewerCanClose viewerCanReopen viewerCanLock viewerHasUpvoted upvoteCount author{login} category{id name} answerChosenBy{login} answerChosenAt labels(first:20){nodes{id name color}} reactionGroups{content viewerHasReacted users{totalCount}} poll{question options(first:20){totalCount nodes{id option totalVotes viewerHasVoted}}} comments(first:100){totalCount nodes{id bodyText createdAt author{login} isAnswer viewerCanUpdate viewerCanDelete viewerHasUpvoted upvoteCount replyTo{id} reactionGroups{content viewerHasReacted users{totalCount}} replies(first:20){totalCount nodes{id bodyText createdAt author{login} isAnswer viewerCanUpdate viewerCanDelete}}}}}}}';
+  var DISC_ONE = 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){discussion(number:$n){id number title body bodyText isAnswered closed locked isPinned createdAt updatedAt viewerCanUpdate viewerCanDelete viewerCanClose viewerCanReopen viewerHasUpvoted upvoteCount author{login} category{id name} answerChosenBy{login} answerChosenAt labels(first:20){nodes{id name color}} reactionGroups{content viewerHasReacted users{totalCount}} poll{question options(first:20){totalCount nodes{id option totalVotes viewerHasVoted}}} comments(first:100){totalCount nodes{id bodyText createdAt author{login} isAnswer viewerCanUpdate viewerCanDelete viewerHasUpvoted upvoteCount replyTo{id} reactionGroups{content viewerHasReacted users{totalCount}} replies(first:20){totalCount nodes{id bodyText createdAt author{login} isAnswer viewerCanUpdate viewerCanDelete}}}}}}}';
   var DISC_SEARCH = 'query($q:String!){search(query:$q,type:DISCUSSION,first:50){discussionCount nodes{... on Discussion{number title bodyText upvoteCount isAnswered closed locked isPinned createdAt updatedAt author{login} category{name} comments{totalCount}}}}}';
   var DISC_CREATE = 'mutation($input:CreateDiscussionInput!){createDiscussion(input:$input){discussion{number}}}';
   var DISC_UPDATE = 'mutation($input:UpdateDiscussionInput!){updateDiscussion(input:$input){discussion{number}}}';
   var DISC_DELETE = 'mutation($input:DeleteDiscussionInput!){deleteDiscussion(input:$input){discussion{number}}}';
   var DISC_CLOSE = 'mutation($input:CloseDiscussionInput!){closeDiscussion(input:$input){discussion{number}}}';
   var DISC_REOPEN = 'mutation($input:ReopenDiscussionInput!){reopenDiscussion(input:$input){discussion{number}}}';
-  /* introspection：Mutation 里根本没有 lockDiscussion / unlockDiscussion，
-     真名是 lockLockable / unlockLockable，输入字段是 lockableId（不是 discussionId）。 */
-  var DISC_LOCK = 'mutation($input:LockLockableInput!){lockLockable(input:$input){lockedRecord{... on Discussion{id locked}}}}';
-  var DISC_UNLOCK = 'mutation($input:UnlockLockableInput!){unlockLockable(input:$input){lockedRecord{... on Discussion{id locked}}}}';
   var DISC_UPVOTE = 'mutation($input:AddUpvoteInput!){addUpvote(input:$input){subject{id}}}';
   var DISC_UNUPVOTE = 'mutation($input:RemoveUpvoteInput!){removeUpvote(input:$input){subject{id}}}';
   var DISC_REACT = 'mutation($input:AddReactionInput!){addReaction(input:$input){reaction{content}}}';
@@ -164,7 +164,7 @@ function confirmThen(title, msg, btn, danger, fn) {
   P.discussions = {
     title: function () { return t('讨论'); },
     render: function (ctx, host) {
-      host.innerHTML = head(t('讨论'), full(ctx) + ' · ' + t('发帖 / 回复 / 表情 / 投票 / 标签 / 开关 / 锁定 / 答案')) +
+      host.innerHTML = head(t('讨论'), full(ctx) + ' · ' + t('发帖 / 回复 / 表情 / 投票 / 标签 / 开关 / 答案')) +
         '<div id="de-seg"></div>' +
         '<div class="card" style="padding:10px;margin-top:10px"><div class="rowflex" style="gap:6px"><input class="input grow" id="de-q" placeholder="' + esc(t('搜讨论（留空为列表）')) + '"><button class="btn" id="de-go">' + window.icon('search', 14) + '</button></div></div>' +
         '<div id="de-list" style="margin-top:12px"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>' +
@@ -368,8 +368,6 @@ function confirmThen(title, msg, btn, danger, fn) {
           var items = [];
           if (d.viewerCanClose) items.push({ icon: 'issue-closed', label: t('关闭讨论'), key: 'close' });
           if (d.viewerCanReopen) items.push({ icon: 'issue-opened', label: t('重新打开'), key: 'reopen' });
-          if (d.viewerCanLock) items.push({ icon: 'lock', label: t('锁定'), key: 'lock' });
-          if (d.locked && d.viewerCanLock) items.push({ icon: 'unlock', label: t('解锁'), key: 'unlock' });
           items.push({ icon: 'tag', label: t('管理标签'), key: 'labels' });
           items.push({ icon: 'link-external', label: t('在浏览器打开'), key: 'web' });
           if (d.viewerCanDelete) items.push({ icon: 'trash', label: t('删除讨论'), key: 'del' });
@@ -377,11 +375,8 @@ function confirmThen(title, msg, btn, danger, fn) {
             if (!k) return;
             if (k === 'web') return openWeb(repoWeb(ctx, '/discussions/' + num));
             if (k === 'labels') return discLabels(ctx, d, reload);
-            var Q = { close: DISC_CLOSE, reopen: DISC_REOPEN, lock: DISC_LOCK, unlock: DISC_UNLOCK, del: DISC_DELETE }[k];
-            var lockable = (k === 'lock' || k === 'unlock');
-            var input = lockable ? { lockableId: d.id } : { discussionId: d.id };
-            if (k === 'lock') input.lockReason = 'RESOLVED';
-            if (k === 'del') input = { id: d.id };
+            var Q = { close: DISC_CLOSE, reopen: DISC_REOPEN, del: DISC_DELETE }[k];
+            var input = k === 'del' ? { id: d.id } : { discussionId: d.id };
             var act = function () { UI.loading(true); mut(Q, { input: input }).then(function () {
               UI.loading(false); ok('已更新'); if (k === 'del') { close(); onListDone && onListDone(); } else reload();
             }).catch(function (e) { UI.loading(false); bad(e); }); };
@@ -716,6 +711,7 @@ function confirmThen(title, msg, btn, danger, fn) {
     title: function () { return t('项目看板'); },
     render: function (ctx, host) {
       host.innerHTML = head(t('项目看板'), full(ctx) + ' · ' + t('看板 / 表格 / 改状态 / 草稿 / 归档')) +
+        capBar(t('本页可做：点项目进看板 → 点条目可上移 / 下移 / 取消归档 / 编辑草稿；点「⋯ 项目操作」可管理字段与视图设置。')) +
         '<div id="pj-box"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>' +
         '<button class="btn primary block mt12" id="pj-new">' + window.icon('plus', 14) + ' ' + esc(t('新建项目')) + '</button>';
       var box = UI.$('#pj-box', host), ps = [], ownerId = '';
@@ -1406,6 +1402,7 @@ function confirmThen(title, msg, btn, danger, fn) {
         '<input class="input grow" id="cs-q" placeholder="' + esc(t('要找的代码')) + '"><button class="btn primary" id="cs-go">' + window.icon('search', 14) + '</button></div>' +
         '<div class="rowflex" style="gap:6px;margin-top:8px"><input class="input grow" id="cs-path" placeholder="path:app/src"><input class="input grow" id="cs-lang" placeholder="language:Java"></div>' +
         '<div class="rowflex" style="gap:6px;margin-top:8px"><input class="input grow" id="cs-file" placeholder="filename:build.gradle"><input class="input grow" id="cs-ext" placeholder="extension:js"></div></div>' +
+        capBar(t('本页可做：按 path / language / filename / extension 限定搜索；结果里带命中代码片段（GitHub text-match）。')) +
         '<div id="cs-list" style="margin-top:12px"></div>';
       var box = UI.$('#cs-list', host), page = 1, lastQ = '';
       function build() {
@@ -1457,7 +1454,9 @@ function confirmThen(title, msg, btn, danger, fn) {
     title: function () { return 'Codespaces'; },
     render: function (ctx, host) {
       var F = full(ctx);
-      host.innerHTML = head('Codespaces', F + ' · ' + t('云端开发环境')) + '<div id="cp-box"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>';
+      host.innerHTML = head('Codespaces', F + ' · ' + t('云端开发环境')) +
+        capBar(t('本页可做：新建 / 启动 / 停止 / 删除 Codespace、导出日志；点某个 Codespace 里的「转发的端口」可看端口并改可见性。')) +
+        '<div id="cp-box"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>';
       var box = UI.$('#cp-box', host), machines = [];
       function load() {
         return Promise.all([
@@ -1550,9 +1549,10 @@ function confirmThen(title, msg, btn, danger, fn) {
   P.copilot = {
     title: function () { return 'Copilot'; },
     render: function (ctx, host) {
-      var F = full(ctx), TASKS = '/agents/repos/' + F + '/tasks';
-      host.innerHTML = head('Copilot', F + ' · ' + t('云代理任务 / 指派 Issue / 启动任务')) +
-        segBar('cp-seg', [{ key: 'assign', label: t('指派 Issue') }, { key: 'start', label: t('启动任务') }, { key: 'tasks', label: t('任务状态') }, { key: 'about', label: t('能力说明') }], 'assign') +
+      var F = full(ctx), TASKS = '/agents/repos/' + F + '/tasks';  /* 仅供「启动任务」POST，不做列表/详情 */
+      host.innerHTML = head('Copilot', F + ' · ' + t('指派 Issue / 启动任务')) +
+        capBar(t('本页可做：指派 Issue 给 Copilot、用提示词启动云代理任务（自动开 PR）；点上方页签切换。')) +
+        segBar('cp-seg', [{ key: 'assign', label: t('指派 Issue') }, { key: 'start', label: t('启动任务') }, { key: 'about', label: t('能力说明') }], 'assign') +
         '<div id="cp-box" style="margin-top:12px"></div>';
       var box = UI.$('#cp-box', host), cur = 'assign', repoId = '';
       function load() {
@@ -1560,7 +1560,7 @@ function confirmThen(title, msg, btn, danger, fn) {
         if (cur === 'about') {
           box.innerHTML = '<div class="card" style="padding:14px"><b>' + esc(t('已做的能力')) + '</b>' +
             '<div class="tiny muted" style="line-height:1.8;margin-top:8px">' +
-            esc(t('探测仓库是否启用 Copilot 云代理；把 Issue 指派给 Copilot（可指定目标仓库 / 基分支 / 附加说明 / 模型 / 自定义代理）；直接用提示词启动云代理任务并可选自动开 PR；列出任务状态与产物 PR。走 GitHub 公开预览 API，需要付费 Copilot 订阅与仓库权限。')) + '</div></div>' +
+            esc(t('探测仓库是否启用 Copilot 云代理；把 Issue 指派给 Copilot（可指定目标仓库 / 基分支 / 附加说明 / 模型 / 自定义代理）；直接用提示词启动云代理任务并可选自动开 PR。走 GitHub 公开预览 API，需要付费 Copilot 订阅与仓库权限。任务列表 / 详情原本用的端点不存在，按口径已整个取消。')) + '</div></div>' +
             adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
           bindAdWeb(box); return Promise.resolve();
         }
@@ -1615,37 +1615,8 @@ function confirmThen(title, msg, btn, danger, fn) {
               window.API.post(TASKS, body).then(function () { UI.loading(false); ok('任务已启动'); load(); })
                 .catch(function (e) { UI.loading(false); bad(e, '启动失败（检查订阅 / Agent tasks 权限）'); });
             };
-          } else {
-            return apiGet(TASKS, { per_page: 50 }).then(function (r) {
-              var ts = r.tasks || [];
-              box.innerHTML = rows(ts, function (x) {
-                var pr = ((x.artifacts || []).filter(function (a) { return a.type === 'pull'; })[0] || {}).data || {};
-                return row(esc(x.name || x.id || t('任务')), esc(x.state || '') + ' · ' + esc(shortDate(x.created_at)) +
-                  (pr.id ? ' · PR #' + esc(pr.id) : ''), 'data-ct="' + esc(x.id || '') + '"');
-              }, t('没有云代理任务（公开预览接口，需要 Agent tasks 读权限）')) +
-                adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
-              bindAdWeb(box);
-              UI.$$('[data-ct]', box).forEach(function (btn) { btn.onclick = function () {
-                var x = ts.filter(function (v) { return v.id === btn.getAttribute('data-ct'); })[0] || {};
-                API.get('/agents/repos/' + F + '/tasks/' + encodeURIComponent(x.id || '')).then(function (rr) {
-                  var d = rr.data || {};
-                  UI.sheet({ title: t('任务详情'),
-                    body: head(esc(d.name || x.name || ''), esc(d.state || x.state || '')) +
-                      note(t('会话数：') + (d.session_count || 0) + ' · ' + t('更新于') + ' ' + shortDate(d.updated_at)),
-                    foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>' +
-                      '<button class="btn primary" data-web>' + esc(t('在浏览器打开')) + '</button>',
-                    onMount: function (el, cl) {
-                      var rt = document.getElementById('sheet-root');
-                      rt.querySelector('[data-no]').onclick = cl;
-                      rt.querySelector('[data-web]').onclick = function () { cl(); openWeb(d.html_url || x.html_url || repoWeb(ctx, '/agents')); };
-                    } });
-                }).catch(function (e) { bad(e, '任务详情取不到'); });
-              }; });
-            }).catch(function () {
-              box.innerHTML = note(t('任务状态接口是公开预览，当前令牌 / 仓库取不到；可在网页端 Agents 页查看。')) +
-                adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
-              bindAdWeb(box);
-            });
+          } else if (cur === 'about') {
+            return Promise.resolve();
           }
         }).catch(function (e) { fail(box, e, t('Copilot 探测失败')); });
       }
