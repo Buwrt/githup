@@ -8,8 +8,11 @@
  *      中文说明卡，不白屏、不装成"成功了"。
  *   3. GitHub 没开放公开接口的（Copilot Chat、远程登出会话、真推送），
  *      只做说明 + 官网入口，不摆点了必然失败的假按钮。
- *   4. 页面注册到 window.Pages，路由由 app.js 分发；仓库入口挂在
+ *   4. 页面注册到 window.Pages，路由由 app.js 分发；仓库级入口挂在
  *      page-repo.js 的「更多」菜单与设置页，PR 入口挂 page-detail.js。
+ *   5. 归类：只有「跟着某个仓库走」的功能才进仓库入口。账号级的
+ *      Copilot / 通知推送 / 安全与会话 / Codespaces 改挂「我的 → 设置」，
+ *      走 app.js 的顶层路由，不再出现在任何仓库的「更多」菜单里。
  * ============================================================ */
 (function () {
   'use strict';
@@ -33,11 +36,23 @@
   function note(msg) {
     return '<div class="card" style="padding:12px 14px;margin-bottom:12px"><div class="tiny muted" style="line-height:1.7">' + esc(msg) + '</div></div>';
   }
+  /* 出错时不把 GraphQL / REST 的英文原文摊在用户脸上。
+     主卡只说「怎么了 + 怎么办」，原文收进可折叠的技术细节里给排查用。 */
   function fail(box, e, why) {
-    box.innerHTML = head(why || '打不开') +
-      '<div class="card" style="padding:14px"><div style="line-height:1.7">' + esc(errText(e)) + '</div>' +
+    var raw = errText(e);
+    var hint = /403|FORBIDDEN|INSUFFICIENT/i.test(raw)
+      ? t('这个操作需要相应权限，检查令牌权限范围后重试。')
+      : /404|NOT_FOUND/i.test(raw)
+        ? t('这个仓库可能没开启该功能，或该功能不适用。')
+        : /429|RATE_LIMIT|限流/i.test(raw)
+          ? t('请求太频繁了，稍等一会儿再试。')
+          : t('网络或接口暂时没响应，稍后下拉刷新重试。');
+    box.innerHTML = head(why || t('打不开')) +
+      '<div class="card" style="padding:14px"><div style="line-height:1.7">' + esc(hint) + '</div>' +
       '<div class="tiny muted" style="margin-top:8px;line-height:1.6">' +
-      esc('403 = 没有权限或没登录；404 = 仓库没开这个功能或接口不适用；429 = 限流。') + '</div></div>';
+      esc(t('403 = 没有权限或没登录；404 = 仓库没开这个功能或接口不适用；429 = 限流。')) + '</div>' +
+      '<details style="margin-top:10px"><summary class="tiny muted">' + esc(t('技术细节')) + '</summary>' +
+      '<div class="tiny muted" style="margin-top:6px;word-break:break-all;font-family:monospace">' + esc(raw) + '</div></details></div>';
   }
   function goRepo(ctx, tab) { window.Router.go('/' + full(ctx) + (tab ? '/' + tab : '')); }
   /* 纯 JS 的 UTF-8 编解码：不依赖 TextEncoder / TextDecoder，
@@ -109,7 +124,7 @@
   /* ==================================================================
    * 一、Discussions 讨论区（GraphQL）
    * ================================================================== */
-  var DISC_LIST = 'query($o:String!,$r:String!){repository(owner:$o,name:$r){id hasDiscussionsEnabled discussionCategories(first:25){nodes{id name}} discussions(first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title bodyText upvoteCount isAnswered createdAt author{login} category{name} comments{totalCount}}}}';
+  var DISC_LIST = 'query($o:String!,$r:String!){repository(owner:$o,name:$r){id hasDiscussionsEnabled discussionCategories(first:25){nodes{id name}} discussions(first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title bodyText upvoteCount isAnswered createdAt author{login} category{name} comments{totalCount}}}}}';
   var DISC_ONE = 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){discussion(number:$n){id number title body bodyText isAnswered createdAt author{login} category{name} answerChosenBy{login} comments(first:60){nodes{id bodyText createdAt author{login} isAnswer replies(first:5){totalCount}}}}}}';
 
   function discRow(d) {

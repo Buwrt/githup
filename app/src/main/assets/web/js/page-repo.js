@@ -813,10 +813,8 @@
       { icon: 'shield', label: window.I18n.t('安全告警'), key: 'security' },
       { icon: 'project', label: window.I18n.t('项目看板'), key: 'projects' },
       { icon: 'search', label: window.I18n.t('代码搜索'), key: 'codesearch' },
-      { icon: 'code-square', label: 'Codespaces', key: 'codespaces' },
-      { icon: 'hubot', label: 'Copilot', key: 'copilot' },
-      { icon: 'bell', label: window.I18n.t('通知推送'), key: 'notifpush' },
-      { icon: 'shield-check', label: window.I18n.t('安全与会话'), key: 'sessions' },
+      /* 账号级的 Copilot / 通知推送 / 安全与会话 / Codespaces 不挂这里：
+         它们跟着登录账号走，不属于某个仓库，入口已挪到「我的 → 设置」。 */
       { icon: 'gear', label: window.I18n.t('高级设置'), key: 'advanced' },
       { icon: 'gear', label: window.I18n.t("仓库设置"), key: 'settings' },
       '-',

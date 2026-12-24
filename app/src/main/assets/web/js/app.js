@@ -5,7 +5,7 @@
   'use strict';
   var U = window.Util, UI = window.UI, P = window.Pages;
 
-  var RESERVED = ['login', 'notifications', 'explore', 'search', 'settings', 'downloads', 'gists', 'gist', 'issues', 'pulls', 'orgs', 'topics', 'apps', 'sponsors', 'collections', 'trending', 'events', 'marketplace', 'about', 'profile', 'totp', 'library', 'stats'];
+  var RESERVED = ['login', 'notifications', 'explore', 'search', 'settings', 'downloads', 'gists', 'gist', 'issues', 'pulls', 'orgs', 'topics', 'apps', 'sponsors', 'collections', 'trending', 'events', 'marketplace', 'about', 'profile', 'totp', 'library', 'stats', 'copilot', 'notifpush', 'sessions', 'codespaces'];
 
   /* 右上角「下载管理」入口的当前按钮实例（角标刷新用；不在该页时为 null） */
   var dlBtn = null;
@@ -1091,6 +1091,11 @@
       case 'gist': return { name: 'gist', ctx: { id: segs[1], query: query } };
       case 'issues': return { name: 'issuesMine', ctx: { query: query } };
       case 'pulls': return { name: 'pullsMine', ctx: { query: query } };
+      /* 账号级页面：跟着登录账号走，不属于任何仓库，入口在「我的 → 设置」 */
+      case 'copilot': return { name: 'copilot', ctx: { query: query } };
+      case 'notifpush': return { name: 'notifpush', ctx: { query: query } };
+      case 'sessions': return { name: 'sessions', ctx: { query: query } };
+      case 'codespaces': return { name: 'codespaces', ctx: { query: query } };
     }
 
     if (segs.length >= 2) {
@@ -1136,11 +1141,10 @@
       /* 官网协作区 / 数据区 / 安全区 / 高级设置：这些是独立页面，
          由 page-extras.js 注册到 Pages；不走 renderTab，所以不用进 allow。
          ctx.extra 留给后面 /discussions/123 这类再深一层的参数。 */
+      /* 只登记「跟着这个仓库走」的页面；账号级那四个是顶层路由，不在这里。 */
       var EXTRA_PAGES = {
         discussions: 'discussions', insights: 'insights', security: 'security',
-        projects: 'projects', advanced: 'advanced', codesearch: 'codesearch',
-        codespaces: 'codespaces', copilot: 'copilot', sessions: 'sessions',
-        notifpush: 'notifpush'
+        projects: 'projects', advanced: 'advanced', codesearch: 'codesearch'
       };
       if (EXTRA_PAGES[sub]) {
         return { name: EXTRA_PAGES[sub],
