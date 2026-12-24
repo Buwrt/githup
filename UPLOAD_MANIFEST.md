@@ -15,56 +15,50 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`99b58aa63372f9ed1a84146c5118c730272143dbaec529332970514304250d16`
-- APK 大小：`1389991` B
-- 源码指纹 `src_sha256`：`d08019429bc25abccc151e59c433fb8fb344dd6bcd98c79e592836f332564d0f`
+- APK SHA-256：`d2be3a7f9a033785a650a0b4bebd78d0e46d8cfbcbfc3170dc66c42946d32138`
+- APK 大小：`1411983` B
+- 源码指纹 `src_sha256`：`67def9a95d8464581d1bb3182a65cd49af4362847d0c868156def2e2a4f299b1`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**让小米 / 红米 / 一加 / OPPO / 真我 / 红魔 / 魅族 都能用人脸解锁**
+**把 A 类模块从「打折版」升级到官网完整形态**
 
-### 先说清楚为什么不能「直接适配一加人脸」
+上一轮交付的 8 个模块大多是只读或半套：Discussions 只能发帖回复、
+Insights 只有 7 个概览数字、Security 只有一个「标记忽略」、Projects 只读、
+高级设置 5 页、PR 只能改单个文件、搜索只有关键字、Codespaces 只能列表。
+本轮按官网形态逐项补齐，并补上此前判定错误、其实有公开 API 的 Copilot 云代理。
 
-这几家的 2D 人脸几乎都只注册给【系统锁屏】，不进 Android
-`BiometricPrompt` 的 authenticator 列表。`BiometricManager.canAuthenticate
-(BIOMETRIC_WEAK)` 在这些机型上通常就是 `BIOMETRIC_ERROR_NONE_ENROLLED`。
-这是厂商 HAL / 框架策略，需要厂商签名权限或私有 SDK，第三方 App 拿不到；
-反射隐藏 API 各 ROM 路径不同、不稳，也不该做。**App 强开不了厂商人脸。**
+| 模块 | 本轮补齐 |
+|---|---|
+| Discussions | 编辑/删除/关闭/重开/锁定/解锁、8 种表情与增删、赞/取消赞、
+投票、楼中楼回复、评论编辑删除、标答案/取消答案、标签增删、分类/排序/状态/全文搜索 |
+| Insights | Pulse 区间、浏览/克隆/热门路径/来源站点、贡献者曲线、
+52 周提交、每周增删行、语言占比、SBOM 包列表、社区健康度 |
+| Security | 公告 GHSA/CVE/CVSS/CWE/受影响与修复版本、规则与位置、密钥状态、
+四档状态筛选、忽略原因选择、重开、安全更新 PR 入口 |
+| Projects | 从只读改为可读写：看板/表格双视图、改状态、文本/数字/日期字段、
+草稿条目与转议题、归档/移除/添加条目、新建/改名/删除项目、分页 |
+| 高级设置 | 从 5 页扩到 9 页：分支保护全开关、规则集、Webhook 增删改/ping/
+投递重投、Pages 建更删与自定义域名/HTTPS、部署密钥、Actions 密钥与变量、
+环境及环境级变量、Actions 权限与自托管 Runner、协作者 |
+| 代码搜索 | path / language / filename / extension 限定、分页、结果跳转 |
+| Codespaces | 机器规格列表、devcontainer 路径、启动/停止/删除、日志导出、密钥 |
+| PR | diff 查看、编辑/新建/删除文件、行内评论与 suggestion、审阅
+（评论/批准/请求修改）、请求审阅者、解决对话说明、合并/关闭/重开 |
+| Copilot 云代理 | suggestedActors 探测、把 Issue 指派给 Copilot
+（目标仓库/基分支/附加说明）、任务状态（公开预览 API） |
 
-但同一张人脸在【系统自己的锁屏验证界面】里完全可用 —— 这就是覆盖七家的
-通用通道。所以本轮不是把上一轮修掉的东西改回去，而是**双通道**：
+**仍不摆假按钮**（官网有但没给第三方开放接口）：Copilot Chat 对话、
+真·服务器推送、远程登出会话、Wiki / blame / compare、Projects 拖拽自动化与工作流、
+议题置顶的写接口。这些在说明页里写清原因并给网页端入口。
 
-| 通道 | 触发 | 特点 |
-|---|---|---|
-| BiometricPrompt（主） | 遮罩「验证」 | 图标是 githup，不多任务卡，
-只用系统开放给第三方的生物 |
-| 系统锁屏验证（备） | 遮罩「用系统锁屏验证（人脸）」/ 自动回退 |
-厂商人脸/指纹/密码全可用，图标是设置、多一张卡，但遮罩堵住绕过 |
+改动集中在 `page-extras.js`（63 KB → 140 KB / 1747 行）与
+`i18n-strings.js`（补 293 条英文词条）；归类、设备锁双通道、讨论区 GraphQL
+修复、MIUIX 视觉层、静默更新口径等全部保留。
 
-### 具体改动
-
-- `JsBridge.biometricCapability()`：探测 `BIOMETRIC_STRONG | BIOMETRIC_WEAK`，
-  返回 strong / weak / none / unknown 给前端显示，不泄露任何生物数据。
-- `promptDeviceLock()`：探测为 none、系统低于 28、或 BiometricPrompt
-  构造/认证抛异常时，**自动落到系统锁屏通道**；不再弹一个必然失败的
-  「未注册生物」框。
-- 新增 `confirmSystemLock()` 桥与 `promptSystemLock()`，走
-  `startActivityForResult`，`onActivityResult` 接结果；只有 RESULT_OK 才撤遮罩，
-  取消/失败遮罩不撤、不自动换回生物识别框，由用户自己再选。
-- 前端遮罩加第二颗按钮 + 按能力档给中文提示（none 档直接说
-  「请点下面第二颗按钮」），并列出七家品牌说明为什么。
-- 设置 → 账号与设备 → 安全与会话 增加「小米/红米/一加/OPPO/真我/红魔/魅族
-  的人脸怎么用」说明块；英文补 7 条词条。
-
-**防绕过照旧**：开关与验证状态在原生内存，`onResume` 复查、`onPause` 标记重验，
-前端全屏遮罩只有认证成功回调 `OnDeviceUnlocked()` 才撤。系统锁屏那条通道
-虽然会在最近任务里多一张卡，但切回 githup 卡仍会被遮罩挡住。
-
-不引 androidx / 第三方依赖，App 碰不到也存不了任何生物数据。
-
-保留：设备锁重做、归类修正、讨论区 GraphQL 修复、MIUIX 视觉层、
-静默更新口径、应用库后台感知新版、PR 编辑文件等全部不变。
+断言 34 项（完整形态覆盖清单 + 十页 smoke + 关键交互）全过，
+既有 54 + 34 项回归也全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

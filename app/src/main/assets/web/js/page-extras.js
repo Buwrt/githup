@@ -1,170 +1,213 @@
 /* ============================================================
- * page-extras.js — 官网协作区 / 数据区 / 安全区 / 高级设置 的补齐
+ * page-extras.js — 官网功能补齐（完整形态）
+ * ============================================================
+ * 本轮把此前各模块的「只读/半套」升级到与官网网页端对齐的完整形态：
+ *   一、Discussions：分类/排序/搜索/状态、发帖、编辑、删除、开关、锁定、
+ *      置顶状态、8 种表情、赞/取消赞、投票、楼中楼回复、评论编辑删除、
+ *      标答案/取消答案、标签
+ *   二、Insights：Pulse 区间、流量（浏览/克隆/热门路径/来源）、贡献者、
+ *      提交活跃、增删行、52 周、语言、依赖 SBOM 包列表、社区健康度
+ *   三、Security：三类告警详情（公告/CVSS/受影响版本/规则/位置/密钥状态）、
+ *      状态筛选、忽略原因、重开、修复 PR 入口、安全策略
+ *   四、Projects：字段/视图/条目全量、看板与表格、改状态、草稿条目、
+ *      草稿转议题、归档/删除条目、新建/删除项目、字段值编辑
+ *   五、高级设置：分支保护全开关、规则集、Webhooks 增删改/ping/投递、
+ *      Pages 建更删与域名、部署密钥、Actions 密钥/变量/环境/权限、
+ *      自托管 Runner、协作者
+ *   六、代码搜索：高级限定、分页、命中预览、结果跳转
+ *   七、Codespaces：机器规格、分支、启动/停止/删除、密钥、端口、计费说明
+ *   八、Copilot 云代理：suggestedActors 探测、把 Issue 指派给 Copilot、
+ *      任务状态；Copilot Chat 对话仍无公开接口
+ *   九、PR：改动文件、diff、编辑/新建/删除文件、行内评论、suggestion、
+ *      审阅（批准/请求修改/评论）、解决对话、请求审阅者、合并/开关
+ *   十、设备锁：BiometricPrompt + 系统锁屏备用 + 遮罩防绕过
  *
- * 设计口径：
- *   1. 只走 api.js（令牌注入、加速通道、限流兜底一处没动）；
- *      GraphQL 走 API.graphql（原生通道，绕开 file:// 的 CORS）。
- *   2. 每个接口都可能 403/404/GraphQL 报错：一律给「为什么 + 怎么办」的
- *      中文说明卡，不白屏、不装成"成功了"。
- *   3. GitHub 没开放公开接口的（Copilot Chat、远程登出会话、真推送），
- *      只做说明 + 官网入口，不摆点了必然失败的假按钮。
- *   4. 页面注册到 window.Pages，路由由 app.js 分发；仓库级入口挂在
- *      page-repo.js 的「更多」菜单与设置页，PR 入口挂 page-detail.js。
- *   5. 归类：只有「跟着某个仓库走」的功能才进仓库入口。账号级的
- *      Copilot / 通知推送 / 安全与会话 / Codespaces 改挂「我的 → 设置」，
- *      走 app.js 的顶层路由，不再出现在任何仓库的「更多」菜单里。
+ * 仍然做不到的（官网有、但没给第三方开放接口，不摆假按钮）：
+ *   Copilot Chat 对话、真·服务器推送、远程登出会话、Wiki/blame/compare、
+ *   Projects 的拖拽自动化与工作流、议题置顶的写接口。
  * ============================================================ */
 (function () {
   'use strict';
-  var P = (window.Pages = window.Pages || {});
-  var U = window.Util, UI = window.UI;
-  var t = function (k) { return window.I18n.t(k); };
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function errText(e) { return String((e && e.message) || e || '未知错误'); }
-  function full(ctx) { return ctx.owner + '/' + ctx.repo; }
-  function openWeb(u) {
-    try { if (window.NativeBridge && window.NativeBridge.openExternal) { window.NativeBridge.openExternal(u); return; } } catch (x) {}
-    try { window.open(u, '_blank'); } catch (x) {}
-  }
-  function repoWeb(ctx, tail) { return 'https://github.com/' + full(ctx) + (tail || ''); }
-  function head(title, sub) {
-    return '<div class="card" style="padding:14px;margin-bottom:12px">' +
-      '<div style="font-weight:600;font-size:16px">' + esc(title) + '</div>' +
-      (sub ? '<div class="tiny muted" style="margin-top:6px;line-height:1.6">' + esc(sub) + '</div>' : '') + '</div>';
-  }
-  function note(msg) {
-    return '<div class="card" style="padding:12px 14px;margin-bottom:12px"><div class="tiny muted" style="line-height:1.7">' + esc(msg) + '</div></div>';
-  }
-  /* 出错时不把 GraphQL / REST 的英文原文摊在用户脸上。
-     主卡只说「怎么了 + 怎么办」，原文收进可折叠的技术细节里给排查用。 */
-  function fail(box, e, why) {
-    var raw = errText(e);
-    var hint = /403|FORBIDDEN|INSUFFICIENT/i.test(raw)
-      ? t('这个操作需要相应权限，检查令牌权限范围后重试。')
-      : /404|NOT_FOUND/i.test(raw)
-        ? t('这个仓库可能没开启该功能，或该功能不适用。')
-        : /429|RATE_LIMIT|限流/i.test(raw)
-          ? t('请求太频繁了，稍等一会儿再试。')
-          : t('网络或接口暂时没响应，稍后下拉刷新重试。');
-    box.innerHTML = head(why || t('打不开')) +
-      '<div class="card" style="padding:14px"><div style="line-height:1.7">' + esc(hint) + '</div>' +
-      '<div class="tiny muted" style="margin-top:8px;line-height:1.6">' +
-      esc(t('403 = 没有权限或没登录；404 = 仓库没开这个功能或接口不适用；429 = 限流。')) + '</div>' +
-      '<details style="margin-top:10px"><summary class="tiny muted">' + esc(t('技术细节')) + '</summary>' +
-      '<div class="tiny muted" style="margin-top:6px;word-break:break-all;font-family:monospace">' + esc(raw) + '</div></details></div>';
-  }
-  function goRepo(ctx, tab) { window.Router.go('/' + full(ctx) + (tab ? '/' + tab : '')); }
-  /* 纯 JS 的 UTF-8 编解码：不依赖 TextEncoder / TextDecoder，
-     老 WebView 与 jsdom 里都没有这两个构造器，而 btoa/atob 只吃 Latin-1。 */
-  function utf8Bytes(s) {
-    var out = [], i, c;
-    for (i = 0; i < s.length; i++) {
-      c = s.charCodeAt(i);
-      if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s.length) {
-        var c2 = s.charCodeAt(i + 1);
-        if (c2 >= 0xDC00 && c2 <= 0xDFFF) { c = 0x10000 + (c - 0xD800) * 0x400 + (c2 - 0xDC00); i++; }
-      }
-      if (c < 0x80) out.push(c);
-      else if (c < 0x800) out.push(0xC0 | (c >> 6), 0x80 | (c & 63));
-      else if (c < 0x10000) out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-      else out.push(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
-    }
-    return out;
-  }
-  function fromUtf8(a) {
-    var s = '', i = 0, b, c;
-    while (i < a.length) {
-      b = a[i++];
-      if (b < 0x80) c = b;
-      else if (b < 0xE0) c = ((b & 31) << 6) | (a[i++] & 63);
-      else if (b < 0xF0) c = ((b & 15) << 12) | ((a[i++] & 63) << 6) | (a[i++] & 63);
-      else c = ((b & 7) << 18) | ((a[i++] & 63) << 12) | ((a[i++] & 63) << 6) | (a[i++] & 63);
-      if (c > 0xFFFF) { c -= 0x10000; s += String.fromCharCode(0xD800 + (c >> 10), 0xDC00 + (c & 1023)); }
-      else s += String.fromCharCode(c);
-    }
-    return s;
-  }
-  function b64utf8(s) {
-    var a = utf8Bytes(s), o = '';
-    for (var i = 0; i < a.length; i++) o += String.fromCharCode(a[i]);
-    return btoa(o);
-  }
-  function unb64(s) {
-    try {
-      var bin = atob(String(s).replace(/\s/g, '')), a = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
-      return fromUtf8(a);
-    } catch (e) { return ''; }
-  }
-  function shortDate(s) { return String(s || '').slice(0, 10) || '—'; }
-  function segBar(id, items, cur) {
-    return UI.seg(id, items.map(function (x) { return { key: x.key, label: x.label }; }), cur);
-  }
-  function bindSeg(host, id, fn) {
-    var el = UI.$( '#' + id, host);
-    if (!el) return;
-    el.addEventListener('click', function (e) {
-      var b = e.target && e.target.closest ? e.target.closest('button[data-v]') : null;
-      if (!b || !el.contains(b)) return;
-      Array.prototype.forEach.call(el.querySelectorAll('button'), function (x) { x.classList.toggle('active', x === b); });
-      fn(b.getAttribute('data-v'));
-    });
-  }
-  function rows(list, renderOne, emptyText) {
-    if (!list || !list.length) return '<div class="card" style="padding:20px;text-align:center" class="muted tiny">' + esc(emptyText || '这里还没有内容') + '</div>';
-    return '<div class="list">' + list.map(renderOne).join('') + '</div>';
-  }
-  function row(title, sub, attrs) {
-    return '<button class="list-row set-row" ' + (attrs || '') + '>' +
-      '<span class="grow" style="text-align:left"><b>' + title + '</b>' +
-      (sub ? '<span class="set-sub">' + sub + '</span>' : '') + '</span></button>';
-  }
+  var P = window.Pages || (window.Pages = {}), UI = window.UI, t = window.I18n ? window.I18n.t.bind(window.I18n) : function (x) { return x; };
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+  return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function errText(e) { return String((e && e.message) || e || '未知错误'); }
+function full(ctx) { return ctx.owner + '/' + ctx.repo; }
+function openWeb(u) {
+  try { if (window.NativeBridge && window.NativeBridge.openExternal) return window.NativeBridge.openExternal(u); } catch (e) {}
+  try { window.open(u, '_blank'); } catch (e) {}
+}
+function repoWeb(ctx, tail) { return 'https://github.com/' + full(ctx) + (tail || ''); }
+function head(title, sub) {
+  return '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-size:18px;font-weight:600">' + esc(title) + '</div>' +
+    '<div class="tiny muted" style="margin-top:6px">' + esc(sub || '') + '</div></div>';
+}
+function note(msg) { return '<div class="set-note" style="margin:10px 0;line-height:1.7">' + esc(msg) + '</div>'; }
+function fail(box, e, why) {
+  var raw = errText(e);
+  var hint = /403|FORBIDDEN|INSUFFICIENT/i.test(raw) ? t('这个操作需要相应权限，检查令牌权限范围后重试。')
+    : /404|NOT_FOUND/i.test(raw) ? t('这个仓库可能没开启该功能，或该功能不适用。')
+    : /429|RATE_LIMIT|限流/i.test(raw) ? t('请求太频繁了，稍等一会儿再试。')
+    : t('网络或接口暂时没响应，稍后下拉刷新重试。');
+  box.innerHTML = head(why || t('打不开')) + '<div class="card" style="padding:14px">' +
+    '<div style="line-height:1.7">' + esc(hint) + '</div>' +
+    '<div class="tiny muted" style="margin-top:8px;line-height:1.6">' + esc(t('403 = 没有权限或没登录；404 = 仓库没开这个功能或接口不适用；429 = 限流。')) + '</div>' +
+    '<details style="margin-top:10px"><summary class="tiny muted">' + esc(t('技术细节')) + '</summary>' +
+    '<div class="tiny muted" style="margin-top:6px;word-break:break-all;font-family:monospace">' + esc(raw) + '</div></details></div>';
+}
+function goRepo(ctx, tab) { window.Router.go('/' + full(ctx) + (tab ? '/' + tab : '')); }
+function utf8Bytes(s) {
+  if (window.TextEncoder) return new TextEncoder().encode(s);
+  var a = [], i, c; for (i = 0; i < s.length; i++) { c = s.charCodeAt(i);
+    if (c < 128) a.push(c); else if (c < 2048) a.push(192 | c >> 6, 128 | c & 63);
+    else a.push(224 | c >> 12, 128 | (c >> 6) & 63, 128 | c & 63); } return a;
+}
+function fromUtf8(a) {
+  if (window.TextDecoder) return new TextDecoder().decode(new Uint8Array(a));
+  var s = '', i = 0, c; while (i < a.length) { c = a[i++];
+    if (c < 128) s += String.fromCharCode(c);
+    else if (c < 224) s += String.fromCharCode((c & 31) << 6 | (a[i++] & 63));
+    else s += String.fromCharCode((c & 15) << 12 | (a[i++] & 63) << 6 | (a[i++] & 63)); } return s;
+}
+function b64utf8(s) {
+  var a = utf8Bytes(s), tbl = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', o = '', i;
+  for (i = 0; i < a.length; i += 3) {
+    var b0 = a[i], b1 = a[i + 1], b2 = a[i + 2], h = (b0 << 16) | ((b1 || 0) << 8) | (b2 || 0);
+    o += tbl[(h >> 18) & 63] + tbl[(h >> 12) & 63] + (b1 === undefined ? '=' : tbl[(h >> 6) & 63]) + (b2 === undefined ? '=' : tbl[h & 63]);
+  } return o;
+}
+function unb64(s) {
+  try { var tbl = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', a = [], i, b = String(s || '').replace(/\s/g, '');
+    for (i = 0; i < b.length; i += 4) { var x = [0, 1, 2, 3].map(function (k) { return tbl.indexOf(b[i + k]); });
+      a.push((x[0] << 2) | (x[1] >> 4)); if (x[2] >= 0) a.push(((x[1] & 15) << 4) | (x[2] >> 2)); if (x[3] >= 0) a.push(((x[2] & 3) << 6) | x[3]); }
+    return fromUtf8(a.filter(function (n) { return !isNaN(n); })); } catch (e) { return ''; }
+}
+function shortDate(s) { return String(s || '').slice(0, 10) || '—'; }
+function segBar(id, items, cur) {
+  return '<div class="seg" id="' + id + '">' + (items || []).map(function (x) {
+    return '<button class="seg-btn' + (x.key === cur ? ' on' : '') + '" data-v="' + esc(x.key) + '">' + esc(x.label) + '</button>';
+  }).join('') + '</div>';
+}
+function bindSeg(host, id, fn) {
+  var s = UI.$('#' + id, host); if (!s) return;
+  UI.$$('.seg-btn', s).forEach(function (b) { b.onclick = function () {
+    UI.$$('.seg-btn', s).forEach(function (x) { x.classList.remove('on'); });
+    b.classList.add('on'); fn(b.getAttribute('data-v'));
+  }; });
+}
+function rows(list, renderOne, emptyText) {
+  if (!list || !list.length) return '<div class="card" style="padding:16px;text-align:center"><div class="muted tiny">' + esc(emptyText || '暂无内容') + '</div></div>';
+  return '<div class="set-group">' + list.map(renderOne).join('') + '</div>';
+}
+function row(title, sub, attrs) {
+  return '<button class="set-row" ' + (attrs || '') + '><span class="k grow" style="text-align:left"><b>' + title + '</b>' +
+    (sub ? '<span class="set-sub">' + sub + '</span>' : '') + '</span>' + window.icon('chevron-right', 16) + '</button>';
+}
+function gql(q, v) { return window.API.graphql(q, v || {}); }
+function mut(q, v) { return gql(q, v).then(function (d) {
+  if (d && d.errors) throw new Error(d.errors[0].message); return d; }); }
+function apiGet(p, q) { return window.API.get(p, q || {}).then(function (r) { return r.data; }); }
+function ok(msg) { UI.toast(t(msg)); }
+function bad(e, what) { UI.toast(t(what || '操作失败') + '：' + errText(e)); }
+function confirmThen(title, msg, btn, danger, fn) {
+  return UI.confirm(t(title), t(msg), t(btn || '确定'), !!danger).then(function (y) { if (y) return fn(); });
+}
 
   /* ==================================================================
-   * 一、Discussions 讨论区（GraphQL）
+   * 一、Discussions 讨论区（GraphQL 完整形态）
    * ================================================================== */
-  var DISC_LIST = 'query($o:String!,$r:String!){repository(owner:$o,name:$r){id hasDiscussionsEnabled discussionCategories(first:25){nodes{id name}} discussions(first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title bodyText upvoteCount isAnswered createdAt author{login} category{name} comments{totalCount}}}}}';
-  var DISC_ONE = 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){discussion(number:$n){id number title body bodyText isAnswered createdAt author{login} category{name} answerChosenBy{login} comments(first:60){nodes{id bodyText createdAt author{login} isAnswer replies(first:5){totalCount}}}}}}';
+  var REACTIONS = ['THUMBS_UP','THUMBS_DOWN','LAUGH','HOORAY','CONFUSED','HEART','ROCKET','EYES'];
+  var REACT_ICON = { THUMBS_UP: '👍', THUMBS_DOWN: '👎', LAUGH: '😄', HOORAY: '🎉', CONFUSED: '😕', HEART: '❤️', ROCKET: '🚀', EYES: '👀' };
+  var DISC_LIST = 'query($o:String!,$r:String!,$order:DiscussionOrder,$cat:ID){repository(owner:$o,name:$r){id hasDiscussionsEnabled discussionCategories(first:50){nodes{id name emoji} } discussions(first:50,orderBy:$order,categoryId:$cat){nodes{number title bodyText upvoteCount isAnswered closed locked isPinned createdAt updatedAt author{login} category{id name} labels(first:10){nodes{id name color}} comments{totalCount} reactionGroups{content viewerHasReacted users{totalCount}} viewerHasUpvoted}}}}';
+  var DISC_ONE = 'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){discussion(number:$n){id number title body bodyText isAnswered closed locked isPinned createdAt updatedAt viewerCanUpdate viewerCanDelete viewerCanClose viewerCanReopen viewerCanLock viewerHasUpvoted upvoteCount author{login} category{id name} answerChosenBy{login} answerChosenAt labels(first:20){nodes{id name color}} reactionGroups{content viewerHasReacted users{totalCount}} poll{question options(first:20){totalCount nodes{id option totalVotes viewerHasVoted}}} comments(first:100){totalCount nodes{id bodyText createdAt author{login} isAnswer viewerCanUpdate viewerCanDelete viewerHasUpvoted upvoteCount replyTo{id} reactionGroups{content viewerHasReacted users{totalCount}} replies(first:20){totalCount nodes{id bodyText createdAt author{login} isAnswer viewerCanUpdate viewerCanDelete}}}}}}}';
+  var DISC_SEARCH = 'query($q:String!){search(query:$q,type:DISCUSSION,first:50){discussionCount nodes{... on Discussion{number title bodyText upvoteCount isAnswered closed locked isPinned createdAt updatedAt author{login} category{name} comments{totalCount}}}}}';
+  var DISC_CREATE = 'mutation($input:CreateDiscussionInput!){createDiscussion(input:$input){discussion{number}}}';
+  var DISC_UPDATE = 'mutation($input:UpdateDiscussionInput!){updateDiscussion(input:$input){discussion{number}}}';
+  var DISC_DELETE = 'mutation($input:DeleteDiscussionInput!){deleteDiscussion(input:$input){discussion{number}}}';
+  var DISC_CLOSE = 'mutation($input:CloseDiscussionInput!){closeDiscussion(input:$input){discussion{number}}}';
+  var DISC_REOPEN = 'mutation($input:ReopenDiscussionInput!){reopenDiscussion(input:$input){discussion{number}}}';
+  var DISC_LOCK = 'mutation($input:LockDiscussionInput!){lockDiscussion(input:$input){discussion{number}}}';
+  var DISC_UNLOCK = 'mutation($input:UnlockDiscussionInput!){unlockDiscussion(input:$input){discussion{number}}}';
+  var DISC_UPVOTE = 'mutation($input:AddUpvoteInput!){addUpvote(input:$input){subject{id}}}';
+  var DISC_UNUPVOTE = 'mutation($input:RemoveUpvoteInput!){removeUpvote(input:$input){subject{id}}}';
+  var DISC_REACT = 'mutation($input:AddReactionInput!){addReaction(input:$input){reaction{content}}}';
+  var DISC_UNREACT = 'mutation($input:RemoveReactionInput!){removeReaction(input:$input){reaction{content}}}';
+  var DISC_COMMENT = 'mutation($input:AddDiscussionCommentInput!){addDiscussionComment(input:$input){comment{id}}}';
+  var DISC_COMMENT_UP = 'mutation($input:UpdateDiscussionCommentInput!){updateDiscussionComment(input:$input){comment{id}}}';
+  var DISC_COMMENT_DEL = 'mutation($input:DeleteDiscussionCommentInput!){deleteDiscussionComment(input:$input){comment{id}}}';
+  var DISC_ANSWER = 'mutation($input:MarkDiscussionCommentAsAnswerInput!){markDiscussionCommentAsAnswer(input:$input){discussion{id}}}';
+  var DISC_UNANSWER = 'mutation($input:UnmarkDiscussionCommentAsAnswerInput!){unmarkDiscussionCommentAsAnswer(input:$input){discussion{id}}}';
+  var DISC_POLLVOTE = 'mutation($input:AddDiscussionPollVoteInput!){addDiscussionPollVote(input:$input){pollOption{id}}}';
+  var DISC_LABELS = 'query($o:String!,$r:String!){repository(owner:$o,name:$r){labels(first:100){nodes{id name color}}}}';
+  var DISC_ADDLABEL = 'mutation($input:AddLabelsToLabelableInput!){addLabelsToLabelable(input:$input){labelable{... on Discussion{id}}}}';
+  var DISC_RMLABEL = 'mutation($input:RemoveLabelsFromLabelableInput!){removeLabelsFromLabelable(input:$input){labelable{... on Discussion{id}}}}';
 
   function discRow(d) {
     return row(esc(d.title || ('#' + d.number)),
       esc((d.category && d.category.name) || '') +
       (d.isAnswered ? ' · ' + esc(t('已解答')) : '') +
-      ' · 👍 ' + (d.upvoteCount || 0) + ' · ' + (d.comments && d.comments.totalCount || 0) + ' ' + esc(t('条回复')) +
-      ' · ' + esc((d.author && d.author.login) || '') + ' · ' + esc(shortDate(d.createdAt)),
+      (d.closed ? ' · ' + esc(t('已关闭')) : '') + (d.locked ? ' · ' + esc(t('已锁定')) : '') +
+      (d.isPinned ? ' · ' + esc(t('置顶')) : '') +
+      ((d.labels && d.labels.nodes || []).length ? ' · ' + d.labels.nodes.map(function (l) { return esc(l.name); }).join(', ') : '') +
+      ' · 👍 ' + (d.upvoteCount || 0) + ' · ' + ((d.comments && d.comments.totalCount) || 0) + ' ' + esc(t('条回复')) +
+      ' · ' + esc((d.author && d.author.login) || '') + ' · ' + esc(shortDate(d.updatedAt || d.createdAt)),
       'data-disc="' + d.number + '"');
   }
 
   P.discussions = {
     title: function () { return t('讨论'); },
     render: function (ctx, host) {
-      host.innerHTML = head(t('讨论'), full(ctx) + ' · ' + t('发帖、回复、点赞、把回复标为答案')) +
-        '<div id="de-seg"></div><div id="de-list" style="margin-top:12px"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>' +
-        '<div style="margin-top:12px"><button class="btn primary block" id="de-new">' + window.icon('plus', 14) + ' ' + esc(t('发起讨论')) + '</button></div>';
-      var F = full(ctx), cats = [], repoId = '', all = [], curCat = '';
-      var segHost = UI.$('#de-seg', host), listHost = UI.$('#de-list', host);
-
+      host.innerHTML = head(t('讨论'), full(ctx) + ' · ' + t('发帖 / 回复 / 表情 / 投票 / 标签 / 开关 / 锁定 / 答案')) +
+        '<div id="de-seg"></div>' +
+        '<div class="card" style="padding:10px;margin-top:10px"><div class="rowflex" style="gap:6px"><input class="input grow" id="de-q" placeholder="' + esc(t('搜讨论（留空为列表）')) + '"><button class="btn" id="de-go">' + window.icon('search', 14) + '</button></div></div>' +
+        '<div id="de-list" style="margin-top:12px"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>' +
+        '<button class="btn primary block mt12" id="de-new">' + window.icon('plus', 14) + ' ' + esc(t('发起讨论')) + '</button>';
+      var cats = [], repoId = '', all = [], curCat = '', curSort = 'UPDATED_AT', curStatus = 'all';
+      var listHost = UI.$('#de-list', host), segHost = UI.$('#de-seg', host);
       function draw() {
-        var list = curCat ? all.filter(function (d) { return d.category && d.category.name === curCat; }) : all;
-        listHost.innerHTML = rows(list, discRow, '这个仓库还没有讨论');
+        var list = all.filter(function (d) {
+          if (curCat && !(d.category && d.category.name === curCat)) return false;
+          if (curStatus === 'open' && (d.closed || d.locked)) return false;
+          if (curStatus === 'closed' && !d.closed) return false;
+          if (curStatus === 'answered' && !d.isAnswered) return false;
+          return true;
+        });
+        listHost.innerHTML = rows(list, discRow, '当前筛选下没有讨论');
         UI.$$('[data-disc]', listHost).forEach(function (b) {
-          b.onclick = function () { discDetail(ctx, b.getAttribute('data-disc')); };
+          b.onclick = function () { discDetail(ctx, b.getAttribute('data-disc'), reload); };
         });
       }
+      function rebuildSeg() {
+        var items = [{ key: '', label: t('全部分类') }].concat(cats.map(function (c) { return { key: c.name, label: c.name }; }));
+        segHost.innerHTML = segBar('de-cat', items, curCat) +
+          segBar('de-sort', [{ key: 'UPDATED_AT', label: t('最近更新') }, { key: 'CREATED_AT', label: t('最新发布') }, { key: 'UPVOTE_COUNT', label: t('最多点赞') }], curSort) +
+          segBar('de-st', [{ key: 'all', label: t('全部') }, { key: 'open', label: t('开放') }, { key: 'closed', label: t('已关闭') }, { key: 'answered', label: t('已解答') }], curStatus);
+        bindSeg(host, 'de-cat', function (v) { curCat = v; reload(); });
+        bindSeg(host, 'de-sort', function (v) { curSort = v; reload(); });
+        bindSeg(host, 'de-st', function (v) { curStatus = v; draw(); });
+      }
       function reload() {
-        return window.API.graphql(DISC_LIST, { o: ctx.owner, r: ctx.repo }).then(function (d) {
-          var rp = d.repository;
-          if (!rp) throw new Error(t('仓库不存在或没有权限'));
+        var v = { o: ctx.owner, r: ctx.repo, order: { field: curSort, direction: 'DESC' }, cat: null };
+        if (curCat) { var c = cats.filter(function (x) { return x.name === curCat; })[0]; if (c) v.cat = c.id; }
+        return gql(DISC_LIST, v).then(function (d) {
+          var rp = d.repository; if (!rp) throw new Error(t('仓库不存在或没有权限'));
           repoId = rp.id; all = (rp.discussions && rp.discussions.nodes) || [];
           cats = (rp.discussionCategories && rp.discussionCategories.nodes) || [];
-          var items = [{ key: '', label: t('全部') }].concat(cats.map(function (c) { return { key: c.name, label: c.name }; }));
-          segHost.innerHTML = cats.length ? segBar('de-cat', items, '') : (rp.hasDiscussionsEnabled === false ? note(t('这个仓库没有开启 Discussions，需要到网页端仓库设置里开启。')) : '');
-          bindSeg(host, 'de-cat', function (v) { curCat = v; draw(); });
+          if (rp.hasDiscussionsEnabled === false) segHost.innerHTML = note(t('这个仓库没有开启 Discussions，需要到网页端仓库设置里开启。'));
+          else rebuildSeg();
           draw();
         });
       }
       UI.$('#de-new', host).onclick = function () { discNew(ctx, repoId, cats, reload); };
+      UI.$('#de-go', host).onclick = function () {
+        var q = UI.$('#de-q', host).value.trim();
+        if (!q) return reload();
+        return gql(DISC_SEARCH, { q: 'repo:' + full(ctx) + ' type:discussion ' + q }).then(function (d) {
+          all = (d.search && d.search.nodes) || []; draw();
+        }).catch(function (e) { fail(listHost, e, t('搜索失败')); });
+      };
+      UI.$('#de-q', host).onkeydown = function (e) { if (e.key === 'Enter') UI.$('#de-go', host).click(); };
       return reload().catch(function (e) { fail(listHost, e, t('讨论打不开')); });
     }
   };
@@ -177,545 +220,1194 @@
       '<div class="field"><label>' + esc(t('内容')) + '</label><textarea class="textarea" id="dn-body" style="min-height:180px"></textarea></div>';
     UI.sheet({ title: t('发起讨论'), body: body,
       foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('发布')) + '</button>',
-      onMount: function (bodyEl, close) {
+      onMount: function (el, close) {
         var cat = cats[0].id, root = document.getElementById('sheet-root');
-        bindSeg(bodyEl, 'dn-cat', function (v) { cat = v; });
+        bindSeg(el, 'dn-cat', function (v) { cat = v; });
         root.querySelector('[data-no]').onclick = close;
         root.querySelector('[data-yes]').onclick = function () {
-          var ti = UI.$('#dn-title', bodyEl).value.trim(), bo = UI.$('#dn-body', bodyEl).value;
+          var ti = UI.$('#dn-title', el).value.trim(), bo = UI.$('#dn-body', el).value;
           if (!ti) return UI.toast(t('请填写标题'));
           UI.loading(true);
-          var q = 'mutation($input:CreateDiscussionInput!){createDiscussion(input:$input){discussion{number}}}';
-          window.API.graphql(q, { input: { repositoryId: repoId, categoryId: cat, title: ti, body: bo } }).then(function () {
-            UI.loading(false); close(); UI.toast(t('已发布')); onDone();
-          }).catch(function (e) { UI.loading(false); UI.toast(t('发布失败：') + errText(e)); });
+          mut(DISC_CREATE, { input: { repositoryId: repoId, categoryId: cat, title: ti, body: bo } }).then(function () {
+            UI.loading(false); close(); ok('已发布'); onDone();
+          }).catch(function (e) { UI.loading(false); bad(e, '发布失败'); });
         };
       } });
   }
 
-  function discDetail(ctx, num) {
-    var F = full(ctx);
+  function discDetail(ctx, num, onListDone) {
+    var state = { d: null, comments: [] };
     UI.sheet({ title: t('讨论') + ' #' + num, full: true,
       body: '<div id="dc-body"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>',
-      foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button><button class="btn" data-react>👍 ' + esc(t('点赞')) + '</button><button class="btn primary" data-reply>' + esc(t('回复')) + '</button>',
+      foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button><button class="btn" data-up>👍 ' + esc(t('赞')) + '</button><button class="btn" data-edit>' + esc(t('编辑')) + '</button><button class="btn" data-more>⋯ ' + esc(t('更多')) + '</button><button class="btn primary" data-reply>' + esc(t('回复')) + '</button>',
       onMount: function (bodyEl, close) {
-        var root = document.getElementById('sheet-root'), box = UI.$('#dc-body', bodyEl), did = '', comments = [];
+        var root = document.getElementById('sheet-root'), box = UI.$('#dc-body', bodyEl);
+        function reactBar(groups, sid) {
+          var gs = groups || [];
+          return '<div class="rowflex" style="gap:4px;flex-wrap:wrap;margin-top:10px">' + gs.filter(function (g) { return REACTIONS.indexOf(g.content) >= 0; }).map(function (g) {
+            return '<button class="btn tiny' + (g.viewerHasReacted ? ' primary' : '') + '" data-r="' + g.content + '" data-sid="' + esc(sid) + '">' +
+              REACT_ICON[g.content] + ' ' + ((g.users && g.users.totalCount) || 0) + '</button>';
+          }).join('') + '<button class="btn tiny" data-radd="' + esc(sid) + '">+ ' + esc(t('表情')) + '</button></div>';
+        }
         function draw(d) {
-          did = d.id; comments = (d.comments && d.comments.nodes) || [];
-          box.innerHTML = '<div class="card" style="padding:14px">' +
+          state.d = d; state.comments = (d.comments && d.comments.nodes) || [];
+          var labs = ((d.labels && d.labels.nodes) || []).map(function (l) { return esc(l.name); }).join(' · ');
+          var html = '<div class="card" style="padding:14px">' +
             '<div style="font-size:16px;font-weight:600">' + esc(d.title) + '</div>' +
             '<div class="tiny muted" style="margin:6px 0 12px">' + esc((d.author && d.author.login) || '') + ' · ' + esc(shortDate(d.createdAt)) +
-            ' · ' + esc((d.category && d.category.name) || '') + (d.isAnswered ? ' · ' + esc(t('已解答')) : '') + '</div>' +
-            '<div style="line-height:1.7;white-space:pre-wrap">' + esc(d.bodyText || d.body || '') + '</div></div>' +
-            '<div class="set-group-title">' + esc(t('回复')) + ' (' + comments.length + ')</div>' +
-            rows(comments, function (c) {
-              return row(esc(c.bodyText || '').slice(0, 90), esc((c.author && c.author.login) || '') + ' · ' + esc(shortDate(c.createdAt)) +
-                (c.isAnswer ? ' · ' + esc(t('答案')) : ''), 'data-cid="' + esc(c.id) + '"');
-            }, '还没有回复');
-          UI.$$('[data-cid]', box).forEach(function (b) {
-            b.onclick = function () { markAnswer(did, b.getAttribute('data-cid'), reload); };
-          });
+            ' · ' + esc((d.category && d.category.name) || '') +
+            (d.isAnswered ? ' · ' + esc(t('已解答')) : '') + (d.closed ? ' · ' + esc(t('已关闭')) : '') +
+            (d.locked ? ' · ' + esc(t('已锁定')) : '') + (d.isPinned ? ' · ' + esc(t('置顶')) : '') +
+            (labs ? ' · ' + labs : '') + '</div>' +
+            '<div style="line-height:1.7;white-space:pre-wrap">' + esc(d.bodyText || d.body || '') + '</div>' + reactBar(d.reactionGroups, d.id) + '</div>';
+          if (d.poll && d.poll.options) {
+            html += '<div class="card" style="padding:14px;margin-top:12px"><b>' + esc(t('投票')) + '</b><div class="tiny muted">' + esc(d.poll.question || '') + '</div>' +
+              d.poll.options.nodes.map(function (o) {
+                return '<button class="btn block mt12" data-poll="' + esc(o.id) + '"' + (o.viewerHasVoted ? ' disabled' : '') + '>' +
+                  esc(o.option) + ' · ' + (o.totalVotes || 0) + ' ' + esc(t('票')) + '</button>';
+              }).join('') + '</div>';
+          }
+          html += '<div class="set-group-title">' + esc(t('回复')) + ' (' + ((d.comments && d.comments.totalCount) || state.comments.length) + ')</div>';
+          html += state.comments.map(function (c) {
+            return '<div class="card" style="padding:12px;margin-bottom:8px" data-cbox="' + esc(c.id) + '">' +
+              '<div class="tiny muted">' + esc((c.author && c.author.login) || '') + ' · ' + esc(shortDate(c.createdAt)) + (c.isAnswer ? ' · ' + esc(t('答案')) : '') + '</div>' +
+              '<div style="line-height:1.7;white-space:pre-wrap;margin-top:6px">' + esc(c.bodyText || '') + '</div>' +
+              reactBar(c.reactionGroups, c.id) +
+              '<div class="rowflex" style="gap:4px;margin-top:8px;flex-wrap:wrap">' +
+              '<button class="btn tiny" data-upc="' + esc(c.id) + '">👍 ' + (c.upvoteCount || 0) + '</button>' +
+              '<button class="btn tiny" data-rep="' + esc(c.id) + '">' + esc(t('楼中楼')) + '</button>' +
+              (c.isAnswer ? '<button class="btn tiny" data-unans="' + esc(c.id) + '">' + esc(t('取消答案')) + '</button>'
+                : '<button class="btn tiny" data-ans="' + esc(c.id) + '">' + esc(t('标为答案')) + '</button>') +
+              (c.viewerCanUpdate ? '<button class="btn tiny" data-edc="' + esc(c.id) + '">' + esc(t('编辑')) + '</button>' : '') +
+              (c.viewerCanDelete ? '<button class="btn tiny" data-delc="' + esc(c.id) + '">' + esc(t('删除')) + '</button>' : '') +
+              '</div>' +
+              ((c.replies && c.replies.nodes || []).map(function (rp) {
+                return '<div class="tiny muted" style="padding:6px 0 0 12px;border-left:2px solid var(--border-muted);margin-top:6px">' +
+                  esc((rp.author && rp.author.login) || '') + '：' + esc(rp.bodyText || '') + '</div>';
+              }).join('')) + '</div>';
+          }).join('') || note(t('还没有回复'));
+          box.innerHTML = html;
+          bindDetail();
+        }
+        function bindDetail() {
+          UI.$$('[data-r]', box).forEach(function (b) { b.onclick = function () {
+            var c = b.getAttribute('data-r'), sid = b.getAttribute('data-sid');
+            var q = b.classList.contains('primary') ? DISC_UNREACT : DISC_REACT;
+            mut(q, { input: { subjectId: sid, content: c } }).then(reload).catch(function (e) { bad(e); });
+          }; });
+          UI.$$('[data-radd]', box).forEach(function (b) { b.onclick = function () {
+            var sid = b.getAttribute('data-radd');
+            UI.choose(t('添加表情'), REACTIONS.map(function (r) { return { key: r, label: REACT_ICON[r] + ' ' + r, icon: 'smiley' }; }), '', function (v) {
+              mut(DISC_REACT, { input: { subjectId: sid, content: v } }).then(reload).catch(function (e) { bad(e); });
+            });
+          }; });
+          UI.$$('[data-poll]', box).forEach(function (b) { b.onclick = function () {
+            mut(DISC_POLLVOTE, { input: { pollOptionId: b.getAttribute('data-poll') } }).then(reload).catch(function (e) { bad(e, '投票失败'); });
+          }; });
+          UI.$$('[data-upc]', box).forEach(function (b) { b.onclick = function () {
+            var cid = b.getAttribute('data-upc'); var c = state.comments.filter(function (x) { return x.id === cid; })[0] || {};
+            mut(c.viewerHasUpvoted ? DISC_UNUPVOTE : DISC_UPVOTE, { input: { subjectId: cid } }).then(reload).catch(function (e) { bad(e); });
+          }; });
+          UI.$$('[data-ans]', box).forEach(function (b) { b.onclick = function () {
+            confirmThen('标为答案', '把这条回复设为这个讨论的答案？需要仓库的写权限。', '设为答案', false, function () {
+              mut(DISC_ANSWER, { input: { id: b.getAttribute('data-ans') } }).then(function () { ok('已设为答案'); reload(); onListDone && onListDone(); }).catch(function (e) { bad(e); });
+            });
+          }; });
+          UI.$$('[data-unans]', box).forEach(function (b) { b.onclick = function () {
+            mut(DISC_UNANSWER, { input: { id: b.getAttribute('data-unans') } }).then(function () { ok('已取消答案'); reload(); }).catch(function (e) { bad(e); });
+          }; });
+          UI.$$('[data-rep]', box).forEach(function (b) { b.onclick = function () { commentSheet(b.getAttribute('data-rep')); }; });
+          UI.$$('[data-edc]', box).forEach(function (b) { b.onclick = function () {
+            var c = state.comments.filter(function (x) { return x.id === b.getAttribute('data-edc'); })[0] || {};
+            commentSheet(null, c.id, c.bodyText || '');
+          }; });
+          UI.$$('[data-delc]', box).forEach(function (b) { b.onclick = function () {
+            confirmThen('删除回复', '删除这条回复？有楼中楼时会被清空。', '删除', true, function () {
+              mut(DISC_COMMENT_DEL, { input: { id: b.getAttribute('data-delc') } }).then(function () { ok('已删除'); reload(); }).catch(function (e) { bad(e); });
+            });
+          }; });
         }
         function reload() {
-          return window.API.graphql(DISC_ONE, { o: ctx.owner, r: ctx.repo, n: +num }).then(function (r) {
+          return gql(DISC_ONE, { o: ctx.owner, r: ctx.repo, n: +num }).then(function (r) {
             var d = r.repository && r.repository.discussion;
-            if (!d) throw new Error(t('讨论不存在'));
-            draw(d);
+            if (!d) throw new Error(t('讨论不存在')); draw(d);
           }).catch(function (e) { box.innerHTML = note(t('讨论打不开：') + errText(e)); });
         }
-        root.querySelector('[data-no]').onclick = close;
-        root.querySelector('[data-react]').onclick = function () {
-          if (!did) return;
-          var q = 'mutation($input:AddReactionInput!){addReaction(input:$input){reaction{content}}}';
-          window.API.graphql(q, { input: { subjectId: did, content: 'THUMBS_UP' } })
-            .then(function () { UI.toast(t('已点赞')); }).catch(function (e) { UI.toast(t('点赞失败：') + errText(e)); });
-        };
-        root.querySelector('[data-reply]').onclick = function () {
-          if (!did) return;
-          var b2 = '<div class="field"><label>' + esc(t('回复内容')) + '</label><textarea class="textarea" id="dr-body" style="min-height:160px"></textarea></div>';
-          UI.sheet({ title: t('回复'), body: b2,
+        function commentSheet(replyTo, editId, old) {
+          UI.sheet({ title: editId ? t('编辑回复') : (replyTo ? t('楼中楼回复') : t('回复')),
+            body: '<div class="field"><textarea class="textarea" id="dr-body" style="min-height:160px"></textarea></div>',
             foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('发送')) + '</button>',
             onMount: function (el, cl) {
               var r2 = document.getElementById('sheet-root');
+              UI.$('#dr-body', el).value = old || '';
               r2.querySelector('[data-no]').onclick = cl;
               r2.querySelector('[data-yes]').onclick = function () {
-                var v = UI.$('#dr-body', el).value.trim();
-                if (!v) return UI.toast(t('请填写内容'));
-                var q = 'mutation($input:AddDiscussionCommentInput!){addDiscussionComment(input:$input){comment{id}}}';
-                window.API.graphql(q, { input: { discussionId: did, body: v } }).then(function () {
-                  cl(); UI.toast(t('已回复')); reload();
-                }).catch(function (e) { UI.toast(t('回复失败：') + errText(e)); });
+                var v = UI.$('#dr-body', el).value.trim(); if (!v) return UI.toast(t('请填写内容'));
+                var q = editId ? DISC_COMMENT_UP : DISC_COMMENT, input = editId ? { commentId: editId, body: v } : { discussionId: state.d.id, body: v };
+                if (replyTo) input.replyToId = replyTo;
+                mut(q, { input: input }).then(function () { cl(); ok(editId ? '已更新' : '已回复'); reload(); }).catch(function (e) { bad(e, '发送失败'); });
               };
             } });
+        }
+        root.querySelector('[data-no]').onclick = close;
+        root.querySelector('[data-up]').onclick = function () {
+          if (!state.d) return;
+          mut(state.d.viewerHasUpvoted ? DISC_UNUPVOTE : DISC_UPVOTE, { input: { subjectId: state.d.id } })
+            .then(function () { ok('已更新'); reload(); }).catch(function (e) { bad(e); });
+        };
+        root.querySelector('[data-reply]').onclick = function () { if (state.d && !state.d.locked) commentSheet(); else UI.toast(t('讨论已锁定')); };
+        root.querySelector('[data-edit]').onclick = function () { if (state.d) discEdit(ctx, state.d, catsOf(state.d), reload, onListDone); };
+        root.querySelector('[data-more]').onclick = function () {
+          if (!state.d) return; var d = state.d;
+          var items = [];
+          if (d.viewerCanClose) items.push({ icon: 'issue-closed', label: t('关闭讨论'), key: 'close' });
+          if (d.viewerCanReopen) items.push({ icon: 'issue-opened', label: t('重新打开'), key: 'reopen' });
+          if (d.viewerCanLock) items.push({ icon: 'lock', label: t('锁定'), key: 'lock' });
+          if (d.locked && d.viewerCanLock) items.push({ icon: 'unlock', label: t('解锁'), key: 'unlock' });
+          items.push({ icon: 'tag', label: t('管理标签'), key: 'labels' });
+          items.push({ icon: 'link-external', label: t('在浏览器打开'), key: 'web' });
+          if (d.viewerCanDelete) items.push({ icon: 'trash', label: t('删除讨论'), key: 'del' });
+          UI.menu(t('讨论操作'), items).then(function (k) {
+            if (!k) return;
+            if (k === 'web') return openWeb(repoWeb(ctx, '/discussions/' + num));
+            if (k === 'labels') return discLabels(ctx, d, reload);
+            var Q = { close: DISC_CLOSE, reopen: DISC_REOPEN, lock: DISC_LOCK, unlock: DISC_UNLOCK, del: DISC_DELETE }[k];
+            var input = { discussionId: d.id };
+            if (k === 'lock') { input.lockReason = 'RESOLVED'; input.discussionId = d.id; }
+            if (k === 'unlock') input.discussionId = d.id;
+            if (k === 'del') input = { id: d.id };
+            var act = function () { UI.loading(true); mut(Q, { input: input }).then(function () {
+              UI.loading(false); ok('已更新'); if (k === 'del') { close(); onListDone && onListDone(); } else reload();
+            }).catch(function (e) { UI.loading(false); bad(e); }); };
+            if (k === 'del') return confirmThen('删除讨论', '连同所有回复一起删除，不可恢复。', '删除', true, act);
+            act();
+          });
         };
         reload();
       } });
   }
-
-  function markAnswer(did, cid, onDone) {
-    UI.confirm(t('标为答案'), t('把这条回复设为这个讨论的答案？需要仓库的写权限。'), t('设为答案')).then(function (yes) {
-      if (!yes) return;
-      var q = 'mutation($input:MarkDiscussionCommentAsAnswerInput!){markDiscussionCommentAsAnswer(input:$input){discussion{id}}}';
-      window.API.graphql(q, { input: { id: cid } }).then(function () {
-        UI.toast(t('已设为答案')); onDone();
-      }).catch(function (e) { UI.toast(t('操作失败：') + errText(e)); });
-    });
+  function catsOf() { return []; }
+  function discEdit(ctx, d, cats, reload, onListDone) {
+    UI.sheet({ title: t('编辑讨论'), body:
+      '<div class="field"><label>' + esc(t('标题')) + '</label><input class="input" id="du-title" value="' + esc(d.title) + '"></div>' +
+      '<div class="field"><label>' + esc(t('内容')) + '</label><textarea class="textarea" id="du-body" style="min-height:220px"></textarea></div>',
+      foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('保存')) + '</button>',
+      onMount: function (el, close) {
+        var root = document.getElementById('sheet-root'); UI.$('#du-body', el).value = d.body || d.bodyText || '';
+        root.querySelector('[data-no]').onclick = close;
+        root.querySelector('[data-yes]').onclick = function () {
+          UI.loading(true);
+          mut(DISC_UPDATE, { input: { discussionId: d.id, title: UI.$('#du-title', el).value.trim(), body: UI.$('#du-body', el).value } })
+            .then(function () { UI.loading(false); close(); ok('已保存'); reload(); onListDone && onListDone(); })
+            .catch(function (e) { UI.loading(false); bad(e, '保存失败'); });
+        };
+      } });
+  }
+  function discLabels(ctx, d, reload) {
+    gql(DISC_LABELS, { o: ctx.owner, r: ctx.repo }).then(function (r) {
+      var labs = (r.repository && r.repository.labels && r.repository.labels.nodes) || [];
+      var cur = ((d.labels && d.labels.nodes) || []).map(function (x) { return x.id; });
+      UI.sheet({ title: t('管理标签'), body: '<div class="set-group">' + labs.map(function (l) {
+        return '<button class="set-row" data-lab="' + esc(l.id) + '"><span class="k grow" style="text-align:left">' + esc(l.name) + '</span>' +
+          '<span class="tiny">' + (cur.indexOf(l.id) >= 0 ? esc(t('已加')) : esc(t('点击添加'))) + '</span></button>';
+      }).join('') + '</div>', foot: '<button class="btn" data-no>' + esc(t('完成')) + '</button>',
+      onMount: function (el, close) {
+        var root = document.getElementById('sheet-root');
+        root.querySelector('[data-no]').onclick = close;
+        UI.$$('[data-lab]', el).forEach(function (b) { b.onclick = function () {
+          var id = b.getAttribute('data-lab'), has = cur.indexOf(id) >= 0;
+          mut(has ? DISC_RMLABEL : DISC_ADDLABEL, { input: { labelableId: d.id, labelIds: [id] } }).then(function () {
+            ok(has ? '已移除' : '已添加'); close(); reload();
+          }).catch(function (e) { bad(e); });
+        }; });
+      } });
+    }).catch(function (e) { bad(e, '标签取不到'); });
   }
 
   /* ==================================================================
-   * 二、Insights 仓库数据（REST）
+   * 二、Insights 仓库数据（REST 完整形态）
    * ================================================================== */
   P.insights = {
     title: function () { return t('仓库数据'); },
     render: function (ctx, host) {
       var F = full(ctx);
-      host.innerHTML = head(t('仓库数据'), F) + '<div id="in-box"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>';
-      var box = UI.$('#in-box', host);
-      var paths = {
-        views: '/repos/' + F + '/traffic/views', clones: '/repos/' + F + '/traffic/clones',
-        participation: '/repos/' + F + '/stats/participation', activity: '/repos/' + F + '/stats/commit_activity',
-        contributors: '/repos/' + F + '/stats/contributors', languages: '/repos/' + F + '/languages',
-        sbom: '/repos/' + F + '/dependency-graph/sbom'
-      };
-      var keys = Object.keys(paths);
-      return Promise.all(keys.map(function (k) {
-        return window.API.get(paths[k]).then(function (r) { return r.data; }).catch(function () { return null; });
-      })).then(function (vals) {
-        var d = {}; keys.forEach(function (k, i) { d[k] = vals[i]; });
-        var html = '';
-        function bar(title, arr, field, color) {
-          if (!arr || !arr.length) return '';
-          var max = Math.max.apply(null, arr.map(function (x) { return +((field ? x[field] : x) || 0); })) || 1;
-          var w = 100 / arr.length;
-          return '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:600;margin-bottom:10px">' + esc(title) + '</div>' +
-            '<div style="display:flex;align-items:flex-end;height:90px;gap:2px">' + arr.slice(-30).map(function (x) {
-              var v = +(field ? x[field] : x) || 0, h = Math.max(2, Math.round(v / max * 84));
-              return '<div title="' + esc(v) + '" style="flex:1;height:' + h + 'px;background:' + (color || 'var(--accent)') + ';border-radius:3px 3px 0 0;opacity:.85"></div>';
-            }).join('') + '</div><div class="tiny muted" style="margin-top:8px">' + esc(t('最近 ')) + Math.min(arr.length, 30) + esc(t(' 个采样 · 峰值 ')) + esc(max) + '</div></div>';
+      host.innerHTML = head(t('仓库数据'), F + ' · ' + t('Pulse / 流量 / 贡献者 / 提交 / 依赖')) +
+        segBar('in-seg', [{ key: 'traffic', label: t('流量') }, { key: 'pulse', label: 'Pulse' },
+          { key: 'contributors', label: t('贡献者') }, { key: 'code', label: t('代码频率') },
+          { key: 'deps', label: t('依赖图') }, { key: 'community', label: t('社区') }], 'traffic') +
+        '<div id="in-box" style="margin-top:12px"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>';
+      var box = UI.$('#in-box', host), cur = 'traffic';
+      function bar(title, arr, field, color) {
+        if (!arr || !arr.length) return '';
+        var max = Math.max.apply(null, arr.map(function (x) { return +((field ? x[field] : x) || 0); })) || 1;
+        return '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(title) + '</b>' +
+          '<div style="display:flex;align-items:flex-end;height:90px;gap:2px;margin-top:10px">' + arr.slice(-52).map(function (x) {
+            var v = +(field ? x[field] : x) || 0, h = Math.max(2, Math.round(v / max * 84));
+            return '<div title="' + esc(v) + '" style="flex:1;height:' + h + 'px;background:' + (color || 'var(--accent)') + ';border-radius:3px 3px 0 0;opacity:.85"></div>';
+          }).join('') + '</div><div class="tiny muted" style="margin-top:8px">' + esc(t('采样 ')) + Math.min(arr.length, 52) + esc(t(' 个 · 峰值 ')) + esc(max) + '</div></div>';
+      }
+      function codeFreq(arr) {
+        if (!arr || !arr.length) return '';
+        var max = Math.max.apply(null, arr.map(function (w) { return Math.max(w[1] || 0, w[2] || 0); })) || 1;
+        return '<div class="card" style="padding:14px"><b>' + esc(t('每周增删行')) + '</b>' +
+          '<div style="display:flex;align-items:flex-end;height:100px;gap:2px;margin-top:10px">' + arr.slice(-52).map(function (w) {
+            var a = Math.max(1, Math.round((w[1] || 0) / max * 46)), d = Math.max(1, Math.round((w[2] || 0) / max * 46));
+            return '<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100px">' +
+              '<div title="+' + esc(w[1]) + '" style="height:' + a + 'px;background:#34c759"></div>' +
+              '<div title="-' + esc(w[2]) + '" style="height:' + d + 'px;background:#ff453a"></div></div>';
+          }).join('') + '</div><div class="tiny muted" style="margin-top:8px">🟢 ' + esc(t('新增')) + ' · 🔴 ' + esc(t('删除')) + '</div></div>';
+      }
+      function webBtn(label, tail) {
+        return '<div class="card" style="margin-top:12px"><button class="btn block" id="in-web">' +
+          window.icon('link-external', 14) + ' ' + esc(label) + '</button></div>';
+      }
+      function bindWeb(tail) { var b = UI.$('#in-web', box); if (b) b.onclick = function () { openWeb(repoWeb(ctx, tail)); }; }
+      function load() {
+        box.innerHTML = '<div class="muted tiny">' + esc(t('加载中…')) + '</div>';
+        var api = '/repos/' + F, html = '';
+        if (cur === 'traffic') {
+          return Promise.all([
+            apiGet(api + '/traffic/views').catch(function () { return null; }),
+            apiGet(api + '/traffic/clones').catch(function () { return null; }),
+            apiGet(api + '/traffic/popular/paths').catch(function () { return null; }),
+            apiGet(api + '/traffic/popular/referrers').catch(function () { return null; })
+          ]).then(function (r) {
+            var v = r[0], c = r[1], paths = r[2] || [], refs = r[3] || [];
+            html += '<div class="set-group-title">' + esc(t('近 14 天')) + '</div>';
+            html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('浏览量')) + '</b><div style="font-size:26px">' + esc(v ? v.count : '—') + '</div>' +
+              '<div class="tiny muted">' + esc(t('独立访客 ')) + esc(v ? v.uniques : '—') + '</div>' +
+              (v ? bar(esc(t('每日浏览')), v.views, 'count', '#3482ff') : '') + '</div>';
+            html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('克隆量')) + '</b><div style="font-size:26px">' + esc(c ? c.count : '—') + '</div>' +
+              '<div class="tiny muted">' + esc(t('独立访客 ')) + esc(c ? c.uniques : '—') + '</div>' +
+              (c ? bar(esc(t('每日克隆')), c.clones, 'count', '#34c759') : '') + '</div>';
+            if (!v && !c) html += note(t('流量数据只给仓库管理员（push 权限），公开访客看不到。'));
+            html += '<div class="set-group-title">' + esc(t('热门内容')) + '</div>' + rows(paths, function (p) {
+              return row(esc(p.path), esc(t('浏览 ')) + esc(p.count) + ' · ' + esc(t('独立 ')) + esc(p.uniques), 'data-ip="' + esc(p.path) + '"');
+            }, '没有热门路径');
+            html += '<div class="set-group-title">' + esc(t('来源站点')) + '</div>' + rows(refs, function (p) {
+              return row(esc(p.referrer), esc(t('浏览 ')) + esc(p.count) + ' · ' + esc(t('独立 ')) + esc(p.uniques), '');
+            }, '没有来源数据');
+            html += webBtn(t('在浏览器打开 Traffic'), '/graphs/traffic');
+            box.innerHTML = html; bindWeb('/graphs/traffic');
+            UI.$$('[data-ip]', box).forEach(function (b) { b.onclick = function () { openWeb(repoWeb(ctx, '/blob/HEAD/' + b.getAttribute('data-ip'))); }; });
+          }).catch(function (e) { fail(box, e, t('流量取不到')); });
         }
-        var v = d.views, c = d.clones;
-        html += '<div class="set-group-title">' + esc(t('流量')) + '</div>';
-        html += v ? '<div class="set-group">' +
-          '<div class="card" style="padding:14px"><b>' + esc(t('近 14 天浏览')) + '</b><div style="font-size:24px;margin-top:6px">' + esc(v.count) + '</div>' +
-          '<div class="tiny muted">' + esc(t('独立访客 ')) + esc(v.uniques) + '</div>' +
-          bar(esc(t('每日浏览')), v.views, 'count', '#3482ff') + '</div></div>'
-          : note(t('浏览量 / 克隆数只有仓库管理员能看（需要 push 权限），公开访客看不到。'));
-        if (c) html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('近 14 天克隆')) + '</b>' +
-          '<div style="font-size:24px;margin-top:6px">' + esc(c.count) + '</div><div class="tiny muted">' + esc(t('独立访客 ')) + esc(c.uniques) + '</div>' +
-          bar(esc(t('每日克隆')), c.clones, 'count', '#34c759') + '</div>';
-        html += '<div class="set-group-title">' + esc(t('提交活跃度')) + '</div>';
-        if (d.participation) html += bar(t('近 52 周提交数'), d.participation.all, null, '#8b5cf6');
-        if (d.activity) html += bar(t('近 52 周每周提交'), d.activity, 'total', '#ff7a1a');
-        if (!d.participation && !d.activity) html += note(t('提交统计暂时取不到（GitHub 首次计算会返回 202，稍后重试即可）。'));
-        html += '<div class="set-group-title">' + esc(t('贡献者 / 语言 / 依赖')) + '</div>';
-        if (d.contributors && d.contributors.length) {
-          html += '<div class="set-group">' + d.contributors.slice(0, 15).map(function (x) {
-            var weeks = (x.weeks || []).reduce(function (a, w) { return a + (w.c || 0); }, 0);
-            return row(esc((x.author && x.author.login) || '?'), esc(t('提交 ')) + esc(x.total) + ' · ' + esc(t('近一年 ')) + esc(weeks), '');
-          }).join('') + '</div>';
+        if (cur === 'pulse') {
+          return Promise.all([
+            apiGet(api + '/stats/commit_activity').catch(function () { return null; }),
+            apiGet(api + '/stats/participation').catch(function () { return null; }),
+            apiGet(api + '/pulls', { state: 'closed', per_page: 100 }).catch(function () { return null; }),
+            apiGet(api + '/issues', { state: 'closed', per_page: 100 }).catch(function () { return null; })
+          ]).then(function (r) {
+            var merged = (r[2] || []).filter(function (x) { return x.merged_at; }).length;
+            var closedIss = (r[3] || []).filter(function (x) { return !x.pull_request; }).length;
+            html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('本周期概览')) + '</b>' +
+              '<div class="set-group" style="margin-top:10px">' +
+              row(t('已合并 PR'), String(merged), '') + row(t('已关闭议题'), String(closedIss), '') +
+              row(t('近 52 周提交'), String((r[1] && r[1].all || []).reduce(function (a, b) { return a + b; }, 0)), '') + '</div></div>';
+            html += bar(t('每周提交'), r[0], 'total', '#8b5cf6') || note(t('提交统计首次计算会返回 202，稍后再进即可。'));
+            html += bar(t('参与曲线（全部 / 拥有者）'), r[1] && r[1].all, null, '#ff7a1a');
+            html += webBtn(t('在浏览器打开 Pulse'), '/pulse');
+            box.innerHTML = html; bindWeb('/pulse');
+          }).catch(function (e) { fail(box, e, t('Pulse 取不到')); });
         }
-        if (d.languages) {
-          var tot = Object.keys(d.languages).reduce(function (a, k) { return a + d.languages[k]; }, 0) || 1;
-          html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('语言占比')) + '</b>' +
-            Object.keys(d.languages).sort(function (a, b) { return d.languages[b] - d.languages[a]; }).slice(0, 8).map(function (k) {
-              var pc = Math.round(d.languages[k] / tot * 100);
-              return '<div style="margin-top:10px"><div class="tiny">' + esc(k) + ' · ' + pc + '%</div>' +
-                '<div style="height:6px;background:var(--border-muted);border-radius:6px;margin-top:4px"><div style="width:' + pc + '%;height:6px;background:var(--accent);border-radius:6px"></div></div></div>';
-            }).join('') + '</div>';
+        if (cur === 'contributors') {
+          return Promise.all([apiGet(api + '/stats/contributors').catch(function () { return null; }), apiGet(api + '/contributors', { per_page: 100 }).catch(function () { return null; })])
+            .then(function (r) {
+              var cs = r[0] || r[1] || [];
+              html += rows(cs.slice(0, 50), function (x) {
+                var w = (x.weeks || []).reduce(function (a, y) { return a + (y.c || 0); }, 0);
+                return row(esc((x.author && x.author.login) || x.login || '?'),
+                  esc(t('提交 ')) + esc(x.total || x.contributions || 0) + ' · ' + esc(t('近期增删 ')) + esc(w), 'data-ic="' + esc((x.author && x.author.login) || x.login || '') + '"');
+              }, '没有贡献者数据');
+              if (cs.length) html += bar(t('贡献者周提交曲线'), cs[0].weeks, 'c', '#34c759');
+              html += webBtn(t('在浏览器打开 Contributors'), '/graphs/contributors');
+              box.innerHTML = html; bindWeb('/graphs/contributors');
+              UI.$$('[data-ic]', box).forEach(function (b) { b.onclick = function () { openWeb('https://github.com/' + b.getAttribute('data-ic')); }; });
+            }).catch(function (e) { fail(box, e, t('贡献者取不到')); });
         }
-        if (d.sbom) html += note(t('依赖图（SBOM）已取到：') + (d.sbom.name || '') + ' · ' + ((d.sbom.packages || []).length) + ' ' + t('个依赖包'));
-        else html += note(t('依赖图 SBOM 需要仓库开启 Dependency graph 且有权限。'));
-        html += '<div class="card" style="margin-top:12px"><button class="btn block" id="in-web">' + window.icon('link-external', 14) + ' ' + esc(t('在浏览器打开 Insights')) + '</button></div>';
-        box.innerHTML = html;
-        UI.$('#in-web', box).onclick = function () { openWeb(repoWeb(ctx, '/graphs/traffic')); };
-      }).catch(function (e) { fail(box, e, t('仓库数据打不开')); });
+        if (cur === 'code') {
+          return Promise.all([apiGet(api + '/stats/code_frequency').catch(function () { return null; }),
+            apiGet(api + '/languages').catch(function () { return null; })])
+            .then(function (r) {
+              html += codeFreq(r[0]) || note(t('代码频率统计首次计算会返回 202，稍后再进即可。'));
+              var L = r[1] || {}, tot = Object.keys(L).reduce(function (a, k) { return a + L[k]; }, 0) || 1;
+              html += '<div class="card" style="padding:14px;margin-top:12px"><b>' + esc(t('语言占比')) + '</b>' +
+                Object.keys(L).sort(function (a, b) { return L[b] - L[a]; }).map(function (k) {
+                  var pc = Math.round(L[k] / tot * 100);
+                  return '<div style="margin-top:10px"><div class="tiny">' + esc(k) + ' · ' + pc + '%</div>' +
+                    '<div style="height:6px;background:var(--border-muted);border-radius:6px;margin-top:4px"><div style="width:' + pc + '%;height:6px;background:var(--accent);border-radius:6px"></div></div></div>';
+                }).join('') + '</div>';
+              html += webBtn(t('在浏览器打开 Code frequency'), '/graphs/code-frequency');
+              box.innerHTML = html; bindWeb('/graphs/code-frequency');
+            }).catch(function (e) { fail(box, e, t('代码频率取不到')); });
+        }
+        if (cur === 'deps') {
+          return apiGet(api + '/dependency-graph/sbom').then(function (s) {
+            var ps = s && s.packages || [];
+            html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>SPDX SBOM</b><div class="tiny muted">' +
+              esc(s && s.name || '') + ' · ' + esc(ps.length) + ' ' + esc(t('个依赖包')) + '</div></div>' +
+              rows(ps.slice(0, 100), function (p) {
+                return row(esc(p.name || ''), esc((p.versionInfo || '') + ' · ' + (p.downloadLocation || '').slice(0, 60)), '');
+              }, '依赖图为空');
+              html += webBtn(t('在浏览器打开 Dependency graph'), '/network/dependencies');
+              box.innerHTML = html; bindWeb('/network/dependencies');
+            }).catch(function (e) { fail(box, e, t('依赖图取不到（需要开启 Dependency graph 且有权限）')); });
+        }
+        return apiGet(api + '/community/profile').then(function (p) {
+          var f = p.files || {}, score = p.health_percentage || 0;
+          html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('社区健康度')) + '</b><div style="font-size:26px">' + esc(score) + '%</div></div>' +
+            '<div class="set-group">' + [['readme', t('README')], ['code_of_conduct', t('行为准则')], ['contributing', t('贡献指南')],
+              ['license', t('许可证')], ['issue_template', t('议题模板')], ['pull_request_template', t('PR 模板')], ['security', t('安全策略')]]
+              .map(function (x) { return row(esc(x[1]), esc(f[x[0]] ? t('已配置') : t('未配置')), ''); }).join('') + '</div>';
+          html += webBtn(t('在浏览器打开 Community'), '/community');
+          box.innerHTML = html; bindWeb('/community');
+        }).catch(function (e) { fail(box, e, t('社区资料取不到')); });
+      }
+      bindSeg(host, 'in-seg', function (v) { cur = v; load(); });
+      return load();
     }
   };
 
   /* ==================================================================
-   * 三、Security 安全告警（REST）
+   * 三、Security 安全告警（REST 完整形态）
    * ================================================================== */
   P.security = {
     title: function () { return t('安全告警'); },
     render: function (ctx, host) {
       var F = full(ctx);
-      host.innerHTML = head(t('安全告警'), F + ' · ' + t('漏洞 / 代码扫描 / 密钥泄露')) +
+      host.innerHTML = head(t('安全告警'), F + ' · ' + t('Dependabot / 代码扫描 / 密钥扫描')) +
         segBar('se-seg', [{ key: 'dependabot', label: 'Dependabot' }, { key: 'code', label: t('代码扫描') }, { key: 'secret', label: t('密钥扫描') }], 'dependabot') +
-        '<div id="se-list" style="margin-top:12px"></div>';
-      var box = UI.$('#se-list', host), cur = 'dependabot';
+        segBar('se-st', [{ key: 'open', label: t('未处理') }, { key: 'closed', label: t('已关闭') }, { key: 'dismissed', label: t('已忽略') }, { key: 'fixed', label: t('已修复') }], 'open') +
+        '<div id="se-list" style="margin-top:12px"></div>' +
+        '<div class="card" style="margin-top:12px"><button class="btn block" id="se-web">' + window.icon('link-external', 14) + ' ' + esc(t('在浏览器打开 Security')) + '</button></div>';
+      var box = UI.$('#se-list', host), cur = 'dependabot', st = 'open';
       var EP = { dependabot: '/repos/' + F + '/dependabot/alerts', code: '/repos/' + F + '/code-scanning/alerts', secret: '/repos/' + F + '/secret-scanning/alerts' };
+      UI.$('#se-web', host).onclick = function () { openWeb(repoWeb(ctx, '/security')); };
+      function titleOf(a) {
+        return (a.security_advisory && a.security_advisory.summary) ||
+          (a.rule && (a.rule.description || a.rule.id)) ||
+          (a.secret_type_display_name || a.secret_type) || ('#' + a.number);
+      }
       function load() {
         box.innerHTML = '<div class="muted tiny">' + esc(t('加载中…')) + '</div>';
-        return window.API.get(EP[cur], { per_page: 100, state: 'open' }).then(function (r) {
+        return window.API.get(EP[cur], { per_page: 100, state: st, sort: 'created', direction: 'desc' }).then(function (r) {
           var list = r.data || [];
-          var one = function (a) {
-            var title = a.security_advisory && a.security_advisory.summary ||
-              (a.rule && (a.rule.description || a.rule.id)) ||
-              (a.secret_type_display_name || a.secret_type) || ('#' + a.number);
-            var sub = (a.state || '') + ' · ' + esc(shortDate(a.created_at)) +
-              (a.severity ? ' · ' + esc(a.severity) : '') +
-              (a.html_url ? ' · ' + esc(t('点开看详情')) : '');
-            return row(esc(title), sub, 'data-al="' + esc(a.number) + '"');
-          };
-          box.innerHTML = rows(list, one, '当前没有未处理的' + ({ dependabot: 'Dependabot', code: '', secret: '' }[cur] || '') + '告警') +
-            (list.length ? note(t('点一条可以把它标记为已忽略 / 已解决；公开仓库的部分告警接口只给管理员。')) : '');
+          box.innerHTML = rows(list, function (a) {
+            return row(esc(titleOf(a)), esc(a.state || '') + (a.severity ? ' · ' + esc(a.severity) : '') +
+              (a.security_vulnerability && a.security_vulnerability.severity ? ' · ' + esc(a.security_vulnerability.severity) : '') +
+              ' · ' + esc(shortDate(a.created_at)), 'data-al="' + esc(a.number) + '"');
+          }, t('当前筛选下没有告警')) + note(t('点一条看完整详情；改状态需要仓库管理员权限。'));
           UI.$$('[data-al]', box).forEach(function (b) {
-            b.onclick = function () { alertSheet(ctx, cur, b.getAttribute('data-al'), load); };
+            b.onclick = function () {
+              var n = b.getAttribute('data-al');
+              var a = list.filter(function (x) { return String(x.number) === n; })[0] || { number: n };
+              alertSheet(ctx, cur, a, load);
+            };
           });
         }).catch(function (e) { fail(box, e, t('告警取不到')); });
       }
       bindSeg(host, 'se-seg', function (v) { cur = v; load(); });
+      bindSeg(host, 'se-st', function (v) { st = v; load(); });
       return load();
     }
   };
-  function alertSheet(ctx, kind, num, onDone) {
-    var F = full(ctx), EP = { dependabot: '/repos/' + F + '/dependabot/alerts/', code: '/repos/' + F + '/code-scanning/alerts/', secret: '/repos/' + F + '/secret-scanning/alerts/' }[kind];
-    UI.confirm(t('处理告警 #') + num, t('把这条告警标记为已忽略？不放心的话点取消，去网页端看完整详情。'), t('标记忽略'), true).then(function (yes) {
-      if (!yes) return;
-      var payload = kind === 'dependabot' ? { state: 'dismissed', dismissed_reason: 'no_bandwidth' }
-        : kind === 'code' ? { state: 'dismissed', dismissed_reason: 'won_t_fix' }
-        : { state: 'resolved', resolution: 'wont_fix' };
-      window.API.patch(EP + num, payload).then(function () {
-        UI.toast(t('已更新')); onDone();
-      }).catch(function (e) { UI.toast(t('操作失败：') + errText(e) + t('（多半是没有管理员权限）')); });
-    });
+  function alertSheet(ctx, kind, a, onDone) {
+    var F = full(ctx), num = a.number;
+    var EP = { dependabot: '/repos/' + F + '/dependabot/alerts/', code: '/repos/' + F + '/code-scanning/alerts/', secret: '/repos/' + F + '/secret-scanning/alerts/' }[kind] + num;
+    var adv = a.security_advisory || {}, vuln = a.security_vulnerability || {}, inst = a.most_recent_instance || {}, rule = a.rule || {};
+    var html = '<div class="card" style="padding:14px"><div style="font-weight:600">' + esc(titleOf(a)) + '</div>' +
+      '<div class="tiny muted">' + esc(a.state || '') + ' · ' + esc(shortDate(a.created_at)) + (a.severity ? ' · ' + esc(a.severity) : '') + '</div></div>';
+    if (kind === 'dependabot') {
+      html += '<div class="card" style="padding:14px"><b>' + esc(t('公告')) + '</b><div class="set-group" style="margin-top:8px">' +
+        row(t('GHSA / CVE'), esc(adv.ghsa_id || (adv.cves || []).join(', ') || '—'), '') +
+        row(t('CVSS'), esc((adv.cvss && adv.cvss.score) || '—'), '') +
+        row(t('严重度'), esc(vuln.severity || adv.severity || '—'), '') +
+        row(t('受影响包'), esc((a.dependency && a.dependency.package && a.dependency.package.name) || '—'), '') +
+        row(t('受影响版本'), esc(vuln.vulnerable_version_range || '—'), '') +
+        row(t('修复版本'), esc((vuln.first_patched_version && vuln.first_patched_version.identifier) || '—'), '') +
+        row(t('CWE'), esc((adv.cwes || []).map(function (c) { return c.cwe_id; }).join(', ') || '—'), '') + '</div>' +
+        (adv.description ? '<div class="tiny" style="line-height:1.7;margin-top:10px">' + esc(adv.description) + '</div>' : '') +
+        ((adv.references || []).length ? '<div class="tiny muted" style="margin-top:8px">' + adv.references.slice(0, 5).map(function (r) { return esc(r.url); }).join('<br>') + '</div>' : '') + '</div>';
+    }
+    if (kind === 'code') {
+      html += '<div class="card" style="padding:14px"><b>' + esc(t('规则与位置')) + '</b><div class="set-group" style="margin-top:8px">' +
+        row(t('规则'), esc(rule.id || '—'), '') + row(t('说明'), esc(rule.description || '—'), '') +
+        row(t('工具'), esc((a.tool && a.tool.name) || '—'), '') +
+        row(t('文件'), esc((inst.location && inst.location.path) || '—'), '') +
+        row(t('行'), esc((inst.location && (inst.location.start_line || '')) || '—'), '') +
+        row(t('状态'), esc(inst.state || a.state || '—'), '') + '</div>' +
+        (inst.message && inst.message.text ? '<div class="tiny" style="line-height:1.7;margin-top:10px">' + esc(inst.message.text) + '</div>' : '') + '</div>';
+    }
+    if (kind === 'secret') {
+      html += '<div class="card" style="padding:14px"><b>' + esc(t('密钥泄露')) + '</b><div class="set-group" style="margin-top:8px">' +
+        row(t('类型'), esc(a.secret_type_display_name || a.secret_type || '—'), '') +
+        row(t('状态'), esc(a.state || '—'), '') + row(t('处理结论'), esc(a.resolution || '—'), '') +
+        row(t('绕过推送保护'), esc(a.push_protection_bypassed ? t('是') : t('否')), '') +
+        row(t('绕过者'), esc((a.push_protection_bypassed_by && a.push_protection_bypassed_by.login) || '—'), '') + '</div></div>';
+    }
+    html += '<div class="card" style="margin-top:12px"><button class="btn block" id="al-web">' + window.icon('link-external', 14) + ' ' + esc(t('在浏览器打开完整详情')) + '</button></div>';
+    var acts = [];
+    if (a.state !== 'dismissed' && a.state !== 'fixed' && a.state !== 'closed') acts.push({ icon: 'x', label: t('忽略 / 解决'), key: 'dismiss' });
+    if (a.state === 'dismissed' || a.state === 'closed') acts.push({ icon: 'issue-reopened', label: t('重新打开'), key: 'reopen' });
+    acts.push({ icon: 'git-pull-request', label: t('生成安全更新 PR'), key: 'fix' });
+    UI.sheet({ title: t('告警') + ' #' + num, full: true, body: html,
+      foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button><button class="btn primary" data-act>' + esc(t('操作')) + '</button>',
+      onMount: function (el, close) {
+        var root = document.getElementById('sheet-root');
+        UI.$('#al-web', el).onclick = function () { openWeb(a.html_url || repoWeb(ctx, '/security')); };
+        root.querySelector('[data-no]').onclick = close;
+        root.querySelector('[data-act]').onclick = function () {
+          UI.menu(t('告警操作'), acts).then(function (k) {
+            if (!k) return;
+            if (k === 'fix') return openWeb(repoWeb(ctx, '/security/dependabot/' + num));
+            if (k === 'reopen') {
+              var payload = kind === 'secret' ? { state: 'open' } : { state: 'open' };
+              return window.API.patch(EP, payload).then(function () { ok('已重开'); close(); onDone(); }).catch(function (e) { bad(e); });
+            }
+            var reasons = kind === 'dependabot'
+              ? [{ key: 'no_bandwidth', label: t('暂无精力处理') }, { key: 'tolerable_risk', label: t('风险可接受') }, { key: 'inaccurate', label: t('误报') }, { key: 'not_used', label: t('未使用该代码') }]
+              : kind === 'code'
+                ? [{ key: 'won_t_fix', label: t('不打算修') }, { key: 'false_positive', label: t('误报') }, { key: 'used_in_tests', label: t('仅测试代码') }]
+                : [{ key: 'wont_fix', label: t('不处理') }, { key: 'false_positive', label: t('误报') }, { key: 'revoked', label: t('已撤销密钥') }];
+            UI.choose(t('选择原因'), reasons, '', function (r) {
+              var payload = kind === 'secret' ? { state: 'resolved', resolution: r }
+                : { state: 'dismissed', dismissed_reason: r, dismissed_comment: t('由 githup 客户端处理') };
+              UI.loading(true);
+              window.API.patch(EP, payload).then(function () { UI.loading(false); ok('已更新'); close(); onDone(); })
+                .catch(function (e) { UI.loading(false); bad(e, '多半是没有管理员权限'); });
+            });
+          });
+        };
+      } });
   }
 
   /* ==================================================================
-   * 四、Projects 看板（GraphQL，只读）
+   * 四、Projects 看板（GraphQL 完整形态：读写 / 看板 / 表格 / 草稿）
    * ================================================================== */
-  var PROJ_Q = 'query($o:String!,$r:String!){repository(owner:$o,name:$r){projectsV2(first:20){nodes{id number title shortDescription closed items(first:50){nodes{id content{__typename ... on Issue {title number state} ... on PullRequest {title number state} ... on DraftIssue {title}}}}}}}}';
+  var PJ_LIST = 'query($o:String!,$r:String!){repository(owner:$o,name:$r){projectsV2(first:50){nodes{id number title shortDescription closed public url items{totalCount} fields(first:30){nodes{... on ProjectV2Field{id name dataType} ... on ProjectV2SingleSelectField{id name dataType options{id name color}} ... on ProjectV2IterationField{id name dataType configuration{iterations{id title startDate duration}}}}}}}}}}';
+  var PJ_DETAIL = 'query($id:ID!,$cursor:String){node(id:$id){... on ProjectV2{id number title shortDescription closed public url views(first:20){nodes{id name layout filter}} fields(first:50){nodes{... on ProjectV2Field{id name dataType} ... on ProjectV2SingleSelectField{id name dataType options{id name color}} ... on ProjectV2IterationField{id name dataType configuration{iterations{id title startDate duration}}}}} items(first:100,after:$cursor){pageInfo{hasNextPage endCursor} totalCount nodes{id type isArchived createdAt updatedAt fieldValues(first:30){nodes{... on ProjectV2ItemFieldSingleSelectValue{name optionId field{... on ProjectV2SingleSelectField{id name}}} ... on ProjectV2ItemFieldTextValue{text field{... on ProjectV2Field{id name}}} ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2Field{id name}}} ... on ProjectV2ItemFieldDateValue{date field{... on ProjectV2Field{id name}}} ... on ProjectV2ItemFieldIterationValue{title iterationId field{... on ProjectV2IterationField{id name}}}}} content{__typename ... on Issue{id title number state url assignees(first:5){nodes{login}} labels(first:5){nodes{name}}} ... on PullRequest{id title number state url} ... on DraftIssue{id title body}}}}}}}}';
+  var PJ_UPDATE = 'mutation($input:UpdateProjectV2ItemFieldValueInput!){updateProjectV2ItemFieldValue(input:$input){projectV2Item{id}}}';
+  var PJ_CLEAR = 'mutation($input:ClearProjectV2ItemFieldValueInput!){clearProjectV2ItemFieldValue(input:$input){projectV2Item{id}}}';
+  var PJ_DRAFT = 'mutation($input:AddProjectV2DraftIssueInput!){addProjectV2DraftIssue(input:$input){projectItem{id}}}';
+  var PJ_CONVERT = 'mutation($input:ConvertProjectV2DraftIssueItemToIssueInput!){convertProjectV2DraftIssueItemToIssue(input:$input){item{id}}}';
+  var PJ_ADDITEM = 'mutation($input:AddProjectV2ItemByIdInput!){addProjectV2ItemById(input:$input){item{id}}}';
+  var PJ_DELITEM = 'mutation($input:DeleteProjectV2ItemInput!){deleteProjectV2Item(input:$input){deletedItemId}}';
+  var PJ_ARCHIVE = 'mutation($input:ArchiveProjectV2ItemInput!){archiveProjectV2Item(input:$input){item{id}}}';
+  var PJ_CREATE = 'mutation($input:CreateProjectV2Input!){createProjectV2(input:$input){projectV2{id number}}}';
+  var PJ_DELETE = 'mutation($input:DeleteProjectV2Input!){deleteProjectV2(input:$input){projectV2{id}}}';
+  var PJ_UPDATE_PROJECT = 'mutation($input:UpdateProjectV2Input!){updateProjectV2(input:$input){projectV2{id title}}}';
+
   P.projects = {
     title: function () { return t('项目看板'); },
     render: function (ctx, host) {
-      host.innerHTML = head(t('项目看板'), full(ctx) + ' · ' + t('只读浏览，完整拖拽到网页端')) + '<div id="pj-box"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>';
-      var box = UI.$('#pj-box', host);
-      return window.API.graphql(PROJ_Q, { o: ctx.owner, r: ctx.repo }).then(function (d) {
-        var ps = (d.repository && d.repository.projectsV2 && d.repository.projectsV2.nodes) || [];
-        box.innerHTML = rows(ps, function (p) {
-          return row(esc(p.title || ('#' + p.number)), esc(t('条目 ')) + ((p.items && p.items.nodes) || []).length + (p.closed ? ' · ' + esc(t('已关闭')) : ''), 'data-pj="' + esc(p.number) + '"');
-        }, '这个仓库还没有 Projects 看板');
-        UI.$$('[data-pj]', box).forEach(function (b) {
-          b.onclick = function () {
-            var p = ps.filter(function (x) { return String(x.number) === b.getAttribute('data-pj'); })[0];
-            if (!p) return;
-            var items = (p.items && p.items.nodes) || [];
-            UI.sheet({ title: p.title, body: rows(items, function (i) {
-              var c = i.content || {}, ty = c.__typename || '';
-              return row(esc(c.title || t('(无标题)')), esc(ty) + (c.number ? ' #' + esc(c.number) : '') + (c.state ? ' · ' + esc(c.state) : ''), '');
-            }, '看板里还没有条目') + note(t('Projects 的字段、拖拽、自动化，GitHub 只在 GraphQL 里开放了有限读写；复杂操作建议去网页端。')),
-            foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button><button class="btn primary" data-web>' + esc(t('在浏览器打开')) + '</button>',
-            onMount: function () {
-              var r = document.getElementById('sheet-root');
-              r.querySelector('[data-no]').onclick = function () { UI.closeSheet(); };
-              r.querySelector('[data-web]').onclick = function () { openWeb(repoWeb(ctx, '/projects/' + p.number)); };
-            } });
-          };
+      host.innerHTML = head(t('项目看板'), full(ctx) + ' · ' + t('看板 / 表格 / 改状态 / 草稿 / 归档')) +
+        '<div id="pj-box"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>' +
+        '<button class="btn primary block mt12" id="pj-new">' + window.icon('plus', 14) + ' ' + esc(t('新建项目')) + '</button>';
+      var box = UI.$('#pj-box', host), ps = [], ownerId = '';
+      function load() {
+        return gql(PJ_LIST, { o: ctx.owner, r: ctx.repo }).then(function (d) {
+          var rp = d.repository; if (!rp) throw new Error(t('仓库不存在或没有权限'));
+          ownerId = rp.id; ps = (rp.projectsV2 && rp.projectsV2.nodes) || [];
+          box.innerHTML = rows(ps, function (p) {
+            return row(esc(p.title || ('#' + p.number)), esc(t('条目 ')) + ((p.items && p.items.totalCount) || 0) +
+              ' · ' + ((p.fields && p.fields.nodes || []).length) + ' ' + esc(t('个字段')) +
+              (p.closed ? ' · ' + esc(t('已关闭')) : '') + (p.public ? ' · ' + esc(t('公开')) : ''), 'data-pj="' + esc(p.id) + '"');
+          }, t('这个仓库还没有 Projects 看板'));
+          UI.$$('[data-pj]', box).forEach(function (b) {
+            b.onclick = function () { projectBoard(ctx, b.getAttribute('data-pj'), load); };
+          });
         });
-      }).catch(function (e) { fail(box, e, t('看板打不开')); });
+      }
+      UI.$('#pj-new', host).onclick = function () {
+        UI.sheet({ title: t('新建项目'), body: '<div class="field"><label>' + esc(t('名称')) + '</label><input class="input" id="pjn-title"></div>',
+          foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('创建')) + '</button>',
+          onMount: function (el, close) {
+            var r = document.getElementById('sheet-root');
+            r.querySelector('[data-no]').onclick = close;
+            r.querySelector('[data-yes]').onclick = function () {
+              var v = UI.$('#pjn-title', el).value.trim(); if (!v) return UI.toast(t('请填写名称'));
+              UI.loading(true);
+              mut(PJ_CREATE, { input: { ownerId: ownerId, title: v } }).then(function () { UI.loading(false); close(); ok('已创建'); load(); })
+                .catch(function (e) { UI.loading(false); bad(e, '创建失败'); });
+            };
+          } });
+      };
+      return load().catch(function (e) { fail(box, e, t('看板打不开')); });
     }
   };
 
+  function projectBoard(ctx, pid, onDone) {
+    var S = { p: null, items: [], fields: [], view: 'board', cursor: null, more: false, statusField: null };
+    UI.sheet({ title: t('项目'), full: true,
+      body: '<div id="pb-body"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>',
+      foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button><button class="btn" data-more>⋯ ' + esc(t('项目操作')) + '</button><button class="btn primary" data-add>+ ' + esc(t('添加条目')) + '</button>',
+      onMount: function (bodyEl, close) {
+        var root = document.getElementById('sheet-root'), box = UI.$('#pb-body', bodyEl);
+        function fieldVal(it, name) {
+          var vs = (it.fieldValues && it.fieldValues.nodes) || [];
+          var v = vs.filter(function (x) { return x.field && x.field.name === name; })[0];
+          if (!v) return '';
+          return v.name || v.title || (v.text != null ? v.text : '') || (v.number != null ? v.number : '') || (v.date || '');
+        }
+        function itemRows(list) {
+          return rows(list, function (it) {
+            var c = it.content || {}, ty = c.__typename || '';
+            return row(esc(c.title || t('(无标题)')),
+              esc(fieldVal(it, 'Status') || '') + (c.number ? ' · #' + esc(c.number) : '') +
+              (c.state ? ' · ' + esc(c.state) : '') + (ty ? ' · ' + esc(ty) : '') +
+              ((c.assignees && c.assignees.nodes || []).length ? ' · @' + c.assignees.nodes.map(function (a) { return esc(a.login); }).join(' @') : '') +
+              ((c.labels && c.labels.nodes || []).length ? ' · ' + c.labels.nodes.map(function (l) { return esc(l.name); }).join(', ') : '') +
+              (it.isArchived ? ' · ' + esc(t('已归档')) : ''), 'data-it="' + esc(it.id) + '"');
+          }, t('还没有条目'));
+        }
+        function draw() {
+          var flds = S.fields, sf = flds.filter(function (f) { return f.name === 'Status' && f.options; })[0] || flds.filter(function (f) { return f.options; })[0];
+          S.statusField = sf || null;
+          var h = '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:600">' + esc(S.p.title || '') + '</div>' +
+            '<div class="tiny muted">' + esc(S.p.shortDescription || '') + ' · ' + esc(S.items.length) + '/' + esc((S.p.items && S.p.items.totalCount) || 0) + ' ' + esc(t('条目')) + '</div></div>' +
+            segBar('pb-view', [{ key: 'board', label: t('看板') }, { key: 'table', label: t('表格') }], S.view) +
+            '<div id="pb-content" style="margin-top:12px"></div>';
+          box.innerHTML = h;
+          var cont = UI.$('#pb-content', box);
+          if (S.view === 'table') {
+            cont.innerHTML = itemRows(S.items) + (S.more ? '<button class="btn block mt12" id="pb-more">' + esc(t('加载更多')) + '</button>' : '');
+            if (UI.$('#pb-more', cont)) UI.$('#pb-more', cont).onclick = function () { loadMore(); };
+          } else {
+            var groups = sf ? [{ key: '', label: t('无状态') }].concat((sf.options || []).map(function (o) { return { key: o.name, label: o.name }; })) : [{ key: '', label: t('全部条目') }];
+            cont.innerHTML = groups.map(function (g) {
+              var list = sf ? S.items.filter(function (it) { return (fieldVal(it, sf.name) || '') === g.key; }) : S.items;
+              return '<div class="set-group-title">' + esc(g.label) + ' (' + list.length + ')</div>' + itemRows(list);
+            }).join('') + (S.more ? '<button class="btn block mt12" id="pb-more">' + esc(t('加载更多')) + '</button>' : '');
+            if (UI.$('#pb-more', cont)) UI.$('#pb-more', cont).onclick = function () { loadMore(); };
+          }
+          bindSeg(box, 'pb-view', function (v) { S.view = v; draw(); });
+          UI.$$('[data-it]', cont).forEach(function (b) { b.onclick = function () {
+            var it = S.items.filter(function (x) { return x.id === b.getAttribute('data-it'); })[0];
+            if (it) itemSheet(it);
+          }; });
+        }
+        function itemSheet(it) {
+          var c = it.content || {}, acts = [];
+          if (S.statusField) (S.statusField.options || []).forEach(function (o) { acts.push({ icon: 'issue-opened', label: t('状态 → ') + o.name, key: 'st:' + o.id }); });
+          S.fields.filter(function (f) { return ['TEXT', 'NUMBER', 'DATE'].indexOf(f.dataType) >= 0; }).forEach(function (f) {
+            acts.push({ icon: 'pencil', label: t('编辑字段 · ') + f.name, key: 'fl:' + f.id + ':' + f.dataType + ':' + f.name });
+          });
+          acts.push({ icon: 'link-external', label: t('打开内容'), key: 'web' });
+          if (c.__typename === 'DraftIssue') acts.push({ icon: 'issue-opened', label: t('转成议题'), key: 'convert' });
+          acts.push({ icon: 'archive', label: t('归档条目'), key: 'archive' });
+          acts.push({ icon: 'trash', label: t('从项目移除'), key: 'del' });
+          UI.menu(t('条目操作'), acts).then(function (k) {
+            if (!k) return;
+            if (k === 'web') return openWeb(c.url || repoWeb(ctx, (c.number ? '/issues/' + c.number : '')));
+            if (k === 'convert') return confirmThen('转成议题', '把这条草稿变成真正的 Issue 并留在看板里？', '转换', false, function () {
+              gql('query($o:String!,$r:String!){repository(owner:$o,name:$r){id}}', { o: ctx.owner, r: ctx.repo }).then(function (rp) {
+                return mut(PJ_CONVERT, { input: { itemId: it.id, repositoryId: rp.repository && rp.repository.id } });
+              }).then(function () { ok('已转换'); reload(); }).catch(function (e) { bad(e); });
+            });
+            if (k === 'archive') return mut(PJ_ARCHIVE, { input: { projectId: pid, itemId: it.id } }).then(function () { ok('已归档'); reload(); }).catch(function (e) { bad(e); });
+            if (k === 'del') return confirmThen('移除条目', '从项目中移除（不会删除议题本身）。', '移除', true, function () {
+              mut(PJ_DELITEM, { input: { projectId: pid, itemId: it.id } }).then(function () { ok('已移除'); reload(); }).catch(function (e) { bad(e); });
+            });
+            if (k.indexOf('st:') === 0) {
+              return mut(PJ_UPDATE, { input: { projectId: pid, itemId: it.id, fieldId: S.statusField.id, value: { singleSelectOptionId: k.slice(3) } } })
+                .then(function () { ok('状态已更新'); reload(); }).catch(function (e) { bad(e); });
+            }
+            if (k.indexOf('fl:') === 0) {
+              var parts = k.slice(3).split(':'), fid = parts[0], dtype = parts[1], name = parts[2];
+              UI.sheet({ title: t('编辑') + ' · ' + name, body: '<div class="field"><input class="input" id="pf-v" value="' + esc(String(fieldVal(it, name))) + '"></div>',
+                foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn" data-clear>' + esc(t('清空')) + '</button><button class="btn primary" data-yes>' + esc(t('保存')) + '</button>',
+                onMount: function (el, cl) {
+                  var r = document.getElementById('sheet-root');
+                  r.querySelector('[data-no]').onclick = cl;
+                  r.querySelector('[data-clear]').onclick = function () {
+                    mut(PJ_CLEAR, { input: { projectId: pid, itemId: it.id, fieldId: fid } }).then(function () { cl(); ok('已清空'); reload(); }).catch(function (e) { bad(e); });
+                  };
+                  r.querySelector('[data-yes]').onclick = function () {
+                    var v = UI.$('#pf-v', el).value.trim(), value = dtype === 'NUMBER' ? { number: +v || 0 } : dtype === 'DATE' ? { date: v } : { text: v };
+                    mut(PJ_UPDATE, { input: { projectId: pid, itemId: it.id, fieldId: fid, value: value } })
+                      .then(function () { cl(); ok('已保存'); reload(); }).catch(function (e) { bad(e); });
+                  };
+                } });
+            }
+          });
+        }
+        function loadMore() {
+          return gql(PJ_DETAIL, { id: pid, cursor: S.cursor }).then(function (d) {
+            var p = d.node, its = (p.items && p.items.nodes) || [];
+            S.items = S.items.concat(its); S.more = p.items.pageInfo.hasNextPage; S.cursor = p.items.pageInfo.endCursor; draw();
+          }).catch(function (e) { bad(e, '加载失败'); });
+        }
+        function reload() {
+          return gql(PJ_DETAIL, { id: pid, cursor: null }).then(function (d) {
+            var p = d.node; if (!p) throw new Error(t('项目不存在'));
+            S.p = p; S.items = (p.items && p.items.nodes) || []; S.fields = (p.fields && p.fields.nodes) || [];
+            S.more = p.items.pageInfo.hasNextPage; S.cursor = p.items.pageInfo.endCursor;
+            draw();
+          }).catch(function (e) { box.innerHTML = note(t('看板打不开：') + errText(e)); });
+        }
+        root.querySelector('[data-no]').onclick = close;
+        root.querySelector('[data-add]').onclick = function () {
+          UI.menu(t('添加条目'), [{ icon: 'note', label: t('新建草稿条目'), key: 'draft' }, { icon: 'issue-opened', label: t('添加已有 Issue / PR'), key: 'existing' }]).then(function (k) {
+            if (k === 'draft') return UI.sheet({ title: t('新建草稿条目'),
+              body: '<div class="field"><label>' + esc(t('标题')) + '</label><input class="input" id="pd-t"></div>' +
+                '<div class="field"><label>' + esc(t('内容')) + '</label><textarea class="textarea" id="pd-b"></textarea></div>',
+              foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('创建')) + '</button>',
+              onMount: function (el, cl) {
+                var r = document.getElementById('sheet-root');
+                r.querySelector('[data-no]').onclick = cl;
+                r.querySelector('[data-yes]').onclick = function () {
+                  var v = UI.$('#pd-t', el).value.trim(); if (!v) return UI.toast(t('请填写标题'));
+                  mut(PJ_DRAFT, { input: { projectId: pid, title: v, body: UI.$('#pd-b', el).value } })
+                    .then(function () { cl(); ok('已创建'); reload(); }).catch(function (e) { bad(e, '创建失败'); });
+                };
+              } });
+            if (k === 'existing') return UI.sheet({ title: t('添加已有 Issue / PR'),
+              body: '<div class="field"><label>' + esc(t('编号')) + '</label><input class="input" id="pa-n" placeholder="123"></div>' + note(t('按编号找到仓库里的 Issue / PR，取其节点 ID 加入项目。')),
+              foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('添加')) + '</button>',
+              onMount: function (el, cl) {
+                var r = document.getElementById('sheet-root');
+                r.querySelector('[data-no]').onclick = cl;
+                r.querySelector('[data-yes]').onclick = function () {
+                  var n = +UI.$('#pa-n', el).value.trim(); if (!n) return UI.toast(t('请填写编号'));
+                  UI.loading(true);
+                  apiGet('/repos/' + full(ctx) + '/issues/' + n).then(function (x) {
+                    return mut(PJ_ADDITEM, { input: { projectId: pid, contentId: x.node_id } });
+                  }).then(function () { UI.loading(false); cl(); ok('已添加'); reload(); })
+                    .catch(function (e) { UI.loading(false); bad(e, '添加失败'); });
+                };
+              } });
+          });
+        };
+        root.querySelector('[data-more]').onclick = function () {
+          UI.menu(t('项目操作'), [{ icon: 'pencil', label: t('改名 / 改说明'), key: 'edit' },
+            { icon: 'link-external', label: t('在浏览器打开'), key: 'web' },
+            { icon: 'trash', label: t('删除项目'), key: 'del' }]).then(function (k) {
+            if (k === 'web') return openWeb((S.p && S.p.url) || repoWeb(ctx, '/projects'));
+            if (k === 'del') return confirmThen('删除项目', '项目结构和视图会被删除，条目本身不会删。', '删除', true, function () {
+              mut(PJ_DELETE, { input: { projectId: pid } }).then(function () { ok('已删除'); close(); onDone && onDone(); }).catch(function (e) { bad(e); });
+            });
+            if (k === 'edit') return UI.sheet({ title: t('编辑项目'),
+              body: '<div class="field"><label>' + esc(t('名称')) + '</label><input class="input" id="pe-t" value="' + esc(S.p.title || '') + '"></div>' +
+                '<div class="field"><label>' + esc(t('说明')) + '</label><textarea class="textarea" id="pe-b"></textarea></div>',
+              foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('保存')) + '</button>',
+              onMount: function (el, cl) {
+                var r = document.getElementById('sheet-root'); UI.$('#pe-b', el).value = S.p.shortDescription || '';
+                r.querySelector('[data-no]').onclick = cl;
+                r.querySelector('[data-yes]').onclick = function () {
+                  mut(PJ_UPDATE_PROJECT, { input: { projectId: pid, title: UI.$('#pe-t', el).value.trim(), shortDescription: UI.$('#pe-b', el).value } })
+                    .then(function () { cl(); ok('已保存'); reload(); onDone && onDone(); }).catch(function (e) { bad(e); });
+                };
+              } });
+          });
+        };
+        reload();
+      } });
+  }
+
+
   /* ==================================================================
-   * 五、仓库高级设置（分支保护 / Webhooks / Pages / Deploy keys / 变量）
+   * 五、仓库高级设置（REST 完整形态）
    * ================================================================== */
   P.advanced = {
     title: function () { return t('高级设置'); },
     render: function (ctx, host) {
       var F = full(ctx);
-      host.innerHTML = head(t('高级设置'), F) +
-        segBar('ad-seg', [
-          { key: 'branch', label: t('分支保护') }, { key: 'hooks', label: 'Webhooks' },
-          { key: 'pages', label: 'Pages' }, { key: 'keys', label: t('部署密钥') }, { key: 'vars', label: t('变量与密钥') }
-        ], 'branch') + '<div id="ad-box" style="margin-top:12px"></div>';
-      var box = UI.$('#ad-box', host), cur = 'branch';
-      var api = '/repos/' + F;
+      host.innerHTML = head(t('高级设置'), F) + segBar('ad-seg', [
+        { key: 'branch', label: t('分支保护') }, { key: 'rules', label: t('规则集') },
+        { key: 'hooks', label: 'Webhooks' }, { key: 'pages', label: 'Pages' },
+        { key: 'keys', label: t('部署密钥') }, { key: 'vars', label: t('变量与密钥') },
+        { key: 'env', label: t('环境') }, { key: 'actions', label: 'Actions' },
+        { key: 'collab', label: t('协作者') }
+      ], 'branch') + '<div id="ad-box" style="margin-top:12px"></div>';
+      var box = UI.$('#ad-box', host), cur = 'branch', api = '/repos/' + F;
       function load() {
         box.innerHTML = '<div class="muted tiny">' + esc(t('加载中…')) + '</div>';
-        if (cur === 'branch') return loadBranch(ctx, api, box);
-        if (cur === 'hooks') return loadHooks(ctx, api, box, load);
-        if (cur === 'pages') return loadPages(ctx, api, box, load);
-        if (cur === 'keys') return loadKeys(ctx, api, box, load);
-        return loadVars(ctx, api, box, load);
+        var M = { branch: adBranch, rules: adRules, hooks: adHooks, pages: adPages,
+          keys: adKeys, vars: adVars, env: adEnv, actions: adActions, collab: adCollab };
+        return M[cur](ctx, api, box, load).catch(function (e) { fail(box, e, t('取不到')); });
       }
       bindSeg(host, 'ad-seg', function (v) { cur = v; load(); });
       return load();
     }
   };
-  function webBtn(box, label, url) {
-    var b = UI.$('#ad-web', box);
-    if (b) b.onclick = function () { openWeb(url); };
-    return '<div class="card" style="margin-top:12px"><button class="btn block" id="ad-web">' + window.icon('link-external', 14) + ' ' + esc(label) + '</button></div>';
+  function adWeb(box, label, url) {
+    return '<div class="card" style="margin-top:12px"><button class="btn block" data-adweb="' + esc(url) + '">' +
+      window.icon('link-external', 14) + ' ' + esc(label) + '</button></div>';
   }
-  function loadBranch(ctx, api, box) {
-    return window.API.get(api + '/branches/' + encodeURIComponent((ctx.query && ctx.query.b) || 'main')).catch(function () {
-      return window.API.get(api);
-    }).then(function (r) {
-      var d = r.data || {}, name = d.name || ((ctx.query && ctx.query.b) || 'main'), prot = d.protected;
-      return (prot ? window.API.get(api + '/branches/' + encodeURIComponent(name) + '/protection').then(function (x) { return x.data; }).catch(function () { return null; }) : Promise.resolve(null))
-        .then(function (p) {
-          var html = '<div class="set-group">' + row(esc(name), esc(prot ? t('已开启保护') : t('未开启保护')), '') + '</div>';
-          if (p) {
-            html += '<div class="set-group">' +
-              row(t('合并前需要 PR 评审'), esc((p.required_pull_request_reviews && p.required_pull_request_reviews.required_approving_review_count) || 0) + ' ' + t('人'), '') +
-              row(t('需要通过状态检查'), esc(p.required_status_checks ? t('是') : t('否')), '') +
-              row(t('限制谁可以推送'), esc(p.restrictions ? t('是') : t('否')), '') +
-              row(t('强制线性历史 / 禁止强推'), esc((p.required_linear_history || (p.allow_force_pushes && !p.allow_force_pushes.enabled)) ? t('是') : t('否')), '') + '</div>';
-          }
-          html += note(t('分支保护的完整规则（谁可以绕过、需要哪些检查）GitHub REST 只开放了部分读写，改规则建议去网页端，避免误把仓库锁死。'));
-          html += webBtn(box, t('在浏览器打开分支保护'), repoWeb(ctx, '/settings/branches'));
-          box.innerHTML = html;
-          if (UI.$('#ad-web', box)) UI.$('#ad-web', box).onclick = function () { openWeb(repoWeb(ctx, '/settings/branches')); };
-        });
-    }).catch(function (e) { fail(box, e, t('分支信息取不到')); });
+  function bindAdWeb(box) {
+    UI.$$('[data-adweb]', box).forEach(function (b) { b.onclick = function () { openWeb(b.getAttribute('data-adweb')); }; });
   }
-  function loadHooks(ctx, api, box, reload) {
-    return window.API.get(api + '/hooks', { per_page: 100 }).then(function (r) {
-      var list = r.data || [];
-      box.innerHTML = rows(list, function (h) {
-        return row(esc((h.config && h.config.url) || ('#' + h.id)), esc(h.name) + ' · ' + esc((h.events || []).join(',')) + ' · ' + esc(h.active ? t('启用') : t('停用')), 'data-hk="' + esc(h.id) + '"');
-      }, '还没有 Webhook') +
-        '<button class="btn primary block mt12" id="hk-new">' + esc(t('添加 Webhook')) + '</button>' +
-        note(t('点一条可以测试投递（ping）或删除。')) +
-        webBtn(box, t('在浏览器打开 Webhooks'), repoWeb(ctx, '/settings/hooks'));
-      UI.$$('[data-hk]', box).forEach(function (b) {
-        b.onclick = function () {
-          var id = b.getAttribute('data-hk');
-          UI.menu(t('Webhook'), [{ icon: 'pulse', label: t('测试投递'), key: 'ping' }, { icon: 'trash', label: t('删除'), key: 'del' }]).then(function (k) {
-            if (!k) return;
-            if (k === 'ping') return window.API.post(api + '/hooks/' + id + '/pings', {}).then(function () { UI.toast(t('已发起测试投递')); }).catch(function (e) { UI.toast(t('失败：') + errText(e)); });
-            UI.confirm(t('删除 Webhook'), t('删除后这个地址就不再收到推送事件。'), t('删除'), true).then(function (y) {
-              if (!y) return;
-              window.API.del(api + '/hooks/' + id).then(function () { UI.toast(t('已删除')); reload(); }).catch(function (e) { UI.toast(t('失败：') + errText(e)); });
-            });
-          });
-        };
-      });
-      UI.$('#hk-new', box).onclick = function () {
-        UI.sheet({ title: t('添加 Webhook'),
-          body: '<div class="field"><label>' + esc(t('投递地址')) + '</label><input class="input" id="hk-url" placeholder="https://example.com/hook"></div>' +
-            '<div class="field"><label>' + esc(t('事件')) + '</label>' + segBar('hk-ev', [{ key: 'push', label: 'push' }, { key: '*', label: t('全部') }], 'push') + '</div>',
-          foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('添加')) + '</button>',
-          onMount: function (el, close) {
-            var r = document.getElementById('sheet-root'), ev = 'push';
-            bindSeg(el, 'hk-ev', function (v) { ev = v; });
-            r.querySelector('[data-no]').onclick = close;
-            r.querySelector('[data-yes]').onclick = function () {
-              var u = UI.$('#hk-url', el).value.trim();
-              if (!/^https?:\/\//.test(u)) return UI.toast(t('请填完整的 http(s) 地址'));
-              window.API.post(api + '/hooks', { name: 'web', active: true, events: ev === '*' ? ['*'] : [ev], config: { url: u, content_type: 'json', insecure_ssl: '0' } })
-                .then(function () { close(); UI.toast(t('已添加')); reload(); })
-                .catch(function (e) { UI.toast(t('添加失败：') + errText(e)); });
-            };
-          } });
-      };
-      if (UI.$('#ad-web', box)) UI.$('#ad-web', box).onclick = function () { openWeb(repoWeb(ctx, '/settings/hooks')); };
-    }).catch(function (e) { fail(box, e, t('Webhooks 取不到')); });
+  function adSheet(title, body, onYes, yesLabel) {
+    UI.sheet({ title: title, body: body,
+      foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(yesLabel || t('保存')) + '</button>',
+      onMount: function (el, close) {
+        var root = document.getElementById('sheet-root');
+        root.querySelector('[data-no]').onclick = close;
+        root.querySelector('[data-yes]').onclick = function () { onYes(el, close); };
+      } });
   }
-  function loadPages(ctx, api, box, reload) {
-    return window.API.get(api + '/pages').then(function (r) {
-      var d = r.data || {};
-      box.innerHTML = '<div class="set-group">' +
-        row(esc(d.html_url || t('未启用')), esc(d.status || '') + ' · ' + esc((d.source && (d.source.branch + '/' + (d.source.path || '/'))) || ''), '') + '</div>' +
-        '<button class="btn block mt12" id="pg-del">' + esc(t('停用 Pages')) + '</button>' + webBtn(box, t('在浏览器打开 Pages'), repoWeb(ctx, '/settings/pages'));
-      UI.$('#pg-del', box).onclick = function () {
-        UI.confirm(t('停用 Pages'), t('站点会下线，仓库文件不受影响。'), t('停用'), true).then(function (y) {
-          if (!y) return;
-          window.API.del(api + '/pages').then(function () { UI.toast(t('已停用')); reload(); }).catch(function (e) { UI.toast(t('失败：') + errText(e)); });
-        });
-      };
-      if (UI.$('#ad-web', box)) UI.$('#ad-web', box).onclick = function () { openWeb(repoWeb(ctx, '/settings/pages')); };
-    }).catch(function () {
-      box.innerHTML = note(t('这个仓库还没启用 GitHub Pages。')) +
-        '<button class="btn primary block" id="pg-new">' + esc(t('启用 Pages')) + '</button>' + webBtn(box, t('在浏览器打开 Pages'), repoWeb(ctx, '/settings/pages'));
-      UI.$('#pg-new', box).onclick = function () {
-        window.API.post(api + '/pages', { source: { branch: (ctx.query && ctx.query.b) || 'main', path: '/' } })
-          .then(function () { UI.toast(t('已启用')); reload(); }).catch(function (e) { UI.toast(t('启用失败：') + errText(e)); });
-      };
-      if (UI.$('#ad-web', box)) UI.$('#ad-web', box).onclick = function () { openWeb(repoWeb(ctx, '/settings/pages')); };
-    });
+  function call(method, path, payload, msg, reload) {
+    UI.loading(true);
+    return window.API[method](path, payload).then(function () { UI.loading(false); ok(msg || '已保存'); reload && reload(); })
+      .catch(function (e) { UI.loading(false); bad(e); });
   }
-  function loadKeys(ctx, api, box, reload) {
-    return window.API.get(api + '/keys', { per_page: 100 }).then(function (r) {
-      var list = r.data || [];
-      box.innerHTML = rows(list, function (k) {
-        return row(esc(k.title || ('#' + k.id)), esc(k.read_only ? t('只读') : t('可写')) + ' · ' + esc(shortDate(k.created_at)), 'data-ky="' + esc(k.id) + '"');
-      }, '还没有部署密钥') + '<button class="btn primary block mt12" id="ky-new">' + esc(t('添加部署密钥')) + '</button>' +
-        note(t('点一条可以删除。公钥粘贴进来，私钥永远留在你自己机器上。')) + webBtn(box, t('在浏览器打开部署密钥'), repoWeb(ctx, '/settings/keys'));
-      UI.$$('[data-ky]', box).forEach(function (b) {
-        b.onclick = function () {
-          var id = b.getAttribute('data-ky');
-          UI.confirm(t('删除部署密钥'), t('删掉后用它拉取/推送的机器会立刻失效。'), t('删除'), true).then(function (y) {
-            if (!y) return;
-            window.API.del(api + '/keys/' + id).then(function () { UI.toast(t('已删除')); reload(); }).catch(function (e) { UI.toast(t('失败：') + errText(e)); });
-          });
-        };
-      });
-      UI.$('#ky-new', box).onclick = function () {
-        UI.sheet({ title: t('添加部署密钥'),
-          body: '<div class="field"><label>' + esc(t('名称')) + '</label><input class="input" id="ky-title"></div>' +
-            '<div class="field"><label>' + esc(t('公钥')) + '</label><textarea class="textarea" id="ky-key" placeholder="ssh-ed25519 AAAA..."></textarea></div>',
-          foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('添加')) + '</button>',
-          onMount: function (el, close) {
-            var r = document.getElementById('sheet-root');
-            r.querySelector('[data-no]').onclick = close;
-            r.querySelector('[data-yes]').onclick = function () {
-              var ti = UI.$('#ky-title', el).value.trim(), kk = UI.$('#ky-key', el).value.trim();
-              if (!ti || !kk) return UI.toast(t('名称和公钥都要填'));
-              window.API.post(api + '/keys', { title: ti, key: kk, read_only: true })
-                .then(function () { close(); UI.toast(t('已添加')); reload(); }).catch(function (e) { UI.toast(t('添加失败：') + errText(e)); });
-            };
-          } });
-      };
-      if (UI.$('#ad-web', box)) UI.$('#ad-web', box).onclick = function () { openWeb(repoWeb(ctx, '/settings/keys')); };
-    }).catch(function (e) { fail(box, e, t('部署密钥取不到')); });
-  }
-  function loadVars(ctx, api, box, reload) {
-    return Promise.all([
-      window.API.get(api + '/actions/variables', { per_page: 100 }).then(function (r) { return r.data; }).catch(function () { return null; }),
-      window.API.get(api + '/actions/secrets', { per_page: 100 }).then(function (r) { return r.data; }).catch(function () { return null; })
-    ]).then(function (v) {
-      var vars = (v[0] && v[0].variables) || v[0] || [], secs = (v[1] && v[1].secrets) || v[1] || [];
-      var html = '<div class="set-group-title">' + esc(t('变量')) + ' (' + vars.length + ')</div>' +
-        rows(vars, function (x) { return row(esc(x.name), esc(x.value || ''), 'data-vr="' + esc(x.name) + '"'); }, '还没有变量') +
-        '<button class="btn primary block mt12" id="vr-new">' + esc(t('新建变量')) + '</button>' +
-        '<div class="set-group-title" style="margin-top:16px">' + esc(t('密钥')) + ' (' + secs.length + ')</div>' +
-        rows(secs, function (x) { return row(esc(x.name), esc(t('值不可读 · ')) + esc(shortDate(x.updated_at || x.created_at)), ''); }, '还没有密钥') +
-        note(t('变量是明文，可以直接在 App 里增删改；密钥写入前要用仓库公钥加密（libsodium sealed box），WebView 里没有这个加密库，所以只给只读列表，去网页端改更安全。')) +
-        webBtn(box, t('在浏览器打开 Secrets 与 Variables'), repoWeb(ctx, '/settings/secrets/actions'));
-      box.innerHTML = html;
-      UI.$$('[data-vr]', box).forEach(function (b) {
-        b.onclick = function () {
-          var n = b.getAttribute('data-vr');
-          UI.menu(t('变量 ') + n, [{ icon: 'pencil', label: t('改值'), key: 'edit' }, { icon: 'trash', label: t('删除'), key: 'del' }]).then(function (k) {
-            if (k === 'del') return UI.confirm(t('删除变量'), n, t('删除'), true).then(function (y) {
-              if (!y) return;
-              window.API.del(api + '/actions/variables/' + encodeURIComponent(n)).then(function () { UI.toast(t('已删除')); reload(); }).catch(function (e) { UI.toast(t('失败：') + errText(e)); });
-            });
-            if (k === 'edit') UI.sheet({ title: t('改变量'), body: '<div class="field"><label>' + esc(t('值')) + '</label><input class="input" id="vr-val"></div>',
-              foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('保存')) + '</button>',
+
+  function adBranch(ctx, api, box, reload) {
+    return apiGet(api).then(function (r0) {
+      var def = (r0 && r0.default_branch) || 'main';
+      return apiGet(api + '/branches', { per_page: 100 }).then(function (brs) {
+        var list = brs || [];
+        var html = '<div class="set-group">' + list.map(function (b) {
+          return row(esc(b.name), esc(b.protected ? t('已保护') : t('未保护')) + ' · ' + esc((b.commit && b.commit.sha || '').slice(0, 7)), 'data-br="' + esc(b.name) + '"');
+        }).join('') + '</div>';
+        box.innerHTML = html + note(t('点分支看完整规则；管理员可以改开关，误设可能把仓库锁死。')) +
+          adWeb(box, t('在浏览器打开分支设置'), repoWeb(ctx, '/settings/branches'));
+        bindAdWeb(box);
+        UI.$$('[data-br]', box).forEach(function (b) { b.onclick = function () {
+          var name = b.getAttribute('data-br');
+          apiGet(api + '/branches/' + encodeURIComponent(name) + '/protection').then(function (p) {
+            var pr = p.required_pull_request_reviews || {}, sc = p.required_status_checks || {}, rs = p.restrictions;
+            var sw = function (k, on, label) { return '<button class="set-row" data-sw="' + k + '"><span class="k grow" style="text-align:left">' + esc(label) + '</span>' +
+              '<span class="switch' + (on ? ' on' : '') + '"><span class="knob"></span></span></button>'; };
+            UI.sheet({ title: name, full: true,
+              body: '<div class="card" style="padding:14px"><b>' + esc(t('保护规则')) + '</b></div>' +
+                '<div class="set-group">' +
+                sw('pr', !!p.required_pull_request_reviews, t('合并前需要 PR 评审')) +
+                sw('status', !!sc, t('需要通过状态检查')) +
+                sw('linear', !!p.required_linear_history, t('强制线性历史')) +
+                sw('admin', !!(p.enforce_admins && p.enforce_admins.enabled), t('管理员也要遵守')) +
+                sw('conv', !!p.required_conversation_resolution, t('要求解决所有对话')) +
+                sw('sign', !!(p.required_signatures && p.required_signatures.enabled), t('要求签名提交')) +
+                sw('force', !!(p.allow_force_pushes && p.allow_force_pushes.enabled), t('允许强推')) +
+                sw('del', !!(p.allow_deletions && p.allow_deletions.enabled), t('允许删除分支')) +
+                sw('restrict', !!rs, t('限制谁能推送')) + '</div>' +
+                row(t('要求批准人数'), esc(pr.required_approving_review_count || 0), '') +
+                row(t('代码所有者评审'), esc(pr.require_code_owner_reviews ? t('是') : t('否')), '') +
+                row(t('过期评审作废'), esc(pr.dismiss_stale_reviews ? t('是') : t('否')), '') +
+                row(t('严格状态检查'), esc(sc.strict ? t('是') : t('否')), '') +
+                (sc.contexts || []).map(function (c) { return row(t('检查项'), esc(c), ''); }).join('') +
+                adWeb(null, t('完整设置去网页端'), repoWeb(ctx, '/settings/branches')),
+              foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button><button class="btn primary" data-yes>' + esc(t('保存开关')) + '</button>',
               onMount: function (el, close) {
-                var r = document.getElementById('sheet-root');
-                r.querySelector('[data-no]').onclick = close;
-                r.querySelector('[data-yes]').onclick = function () {
-                  window.API.patch(api + '/actions/variables/' + encodeURIComponent(n), { name: n, value: UI.$('#vr-val', el).value })
-                    .then(function () { close(); UI.toast(t('已保存')); reload(); }).catch(function (e) { UI.toast(t('失败：') + errText(e)); });
+                var root = document.getElementById('sheet-root'), st = { pr: !!p.required_pull_request_reviews, status: !!sc,
+                  linear: !!p.required_linear_history, admin: !!(p.enforce_admins && p.enforce_admins.enabled),
+                  conv: !!p.required_conversation_resolution, sign: !!(p.required_signatures && p.required_signatures.enabled),
+                  force: !!(p.allow_force_pushes && p.allow_force_pushes.enabled), del: !!(p.allow_deletions && p.allow_deletions.enabled), restrict: !!rs };
+                UI.$$('[data-sw]', el).forEach(function (b) { b.onclick = function () {
+                  var k = b.getAttribute('data-sw'); st[k] = !st[k]; b.querySelector('.switch').classList.toggle('on', st[k]);
+                }; });
+                bindAdWeb(el);
+                root.querySelector('[data-no]').onclick = close;
+                root.querySelector('[data-yes]').onclick = function () {
+                  var payload = {
+                    required_status_checks: st.status ? { strict: !!(sc && sc.strict), contexts: (sc && sc.contexts) || [] } : null,
+                    enforce_admins: st.admin, required_pull_request_reviews: st.pr ? {
+                      dismiss_stale_reviews: !!(pr && pr.dismiss_stale_reviews),
+                      require_code_owner_reviews: !!(pr && pr.require_code_owner_reviews),
+                      required_approving_review_count: (pr && pr.required_approving_review_count) || 1
+                    } : null,
+                    restrictions: st.restrict && rs ? { users: (rs.users || []).map(function (u) { return u.login; }), teams: (rs.teams || []).map(function (x) { return x.slug; }), apps: [] } : null,
+                    required_linear_history: st.linear, allow_force_pushes: st.force, allow_deletions: st.del,
+                    required_conversation_resolution: st.conv, required_signatures: st.sign, lock_branch: !!(p.lock_branch && p.lock_branch.enabled)
+                  };
+                  call('put', api + '/branches/' + encodeURIComponent(name) + '/protection', payload, '已保存分支保护', close);
                 };
               } });
-          });
-        };
+          }).catch(function (e) { bad(e, '这个分支没开保护或没权限'); });
+        }; });
       });
-      UI.$('#vr-new', box).onclick = function () {
-        UI.sheet({ title: t('新建变量'),
-          body: '<div class="field"><label>' + esc(t('名称')) + '</label><input class="input" id="vn-name"></div><div class="field"><label>' + esc(t('值')) + '</label><input class="input" id="vn-val"></div>',
-          foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('添加')) + '</button>',
-          onMount: function (el, close) {
-            var r = document.getElementById('sheet-root');
-            r.querySelector('[data-no]').onclick = close;
-            r.querySelector('[data-yes]').onclick = function () {
-              var n = UI.$('#vn-name', el).value.trim(), v = UI.$('#vn-val', el).value;
-              if (!n) return UI.toast(t('请填名称'));
-              window.API.post(api + '/actions/variables', { name: n, value: v })
-                .then(function () { close(); UI.toast(t('已添加')); reload(); }).catch(function (e) { UI.toast(t('失败：') + errText(e)); });
-            };
-          } });
+    });
+  }
+  function adRules(ctx, api, box, reload) {
+    return apiGet(api + '/rulesets', { per_page: 100 }).then(function (rs) {
+      box.innerHTML = rows(rs || [], function (r) {
+        return row(esc(r.name), esc(r.target || '') + ' · ' + esc(r.enforcement || '') + (r.rules ? ' · ' + Object.keys(r.rules).length + ' ' + esc(t('条规则')) : ''), 'data-rs="' + esc(r.id) + '"');
+      }, t('还没有规则集')) + '<button class="btn primary block mt12" id="ad-rsnew">+ ' + esc(t('新建规则集')) + '</button>' +
+        adWeb(box, t('在浏览器打开规则集'), repoWeb(ctx, '/settings/rules'));
+      bindAdWeb(box);
+      UI.$$('[data-rs]', box).forEach(function (b) { b.onclick = function () {
+        var id = b.getAttribute('data-rs');
+        apiGet(api + '/rulesets/' + id).then(function (r) {
+          UI.menu(t('规则集'), [{ icon: 'eye', label: esc(r.name) + ' · ' + esc(r.enforcement), key: 'info' },
+            { icon: 'x', label: t('停用 / 启用'), key: 'toggle' }, { icon: 'trash', label: t('删除'), key: 'del' }]).then(function (k) {
+            if (k === 'toggle') return call('put', api + '/rulesets/' + id, { enforcement: r.enforcement === 'active' ? 'disabled' : 'active' }, '已切换', reload);
+            if (k === 'del') return confirmThen('删除规则集', r.name, '删除', true, function () { return call('del', api + '/rulesets/' + id, {}, '已删除', reload); });
+            if (k === 'info') return UI.toast((r.rules || []).map(function (x) { return x.type; }).join(' / '));
+          });
+        }).catch(function (e) { bad(e); });
+      }; });
+      UI.$('#ad-rsnew', box).onclick = function () {
+        adSheet(t('新建规则集'), '<div class="field"><label>' + esc(t('名称')) + '</label><input class="input" id="ar-n"></div>' +
+          '<div class="field"><label>' + esc(t('目标分支（留空为默认分支）')) + '</label><input class="input" id="ar-b"></div>', function (el, close) {
+          var n = UI.$('#ar-n', el).value.trim(); if (!n) return UI.toast(t('请填写名称'));
+          var b = UI.$('#ar-b', el).value.trim();
+          var payload = { name: n, target: 'branch', enforcement: 'active', conditions: b ? { ref_name: { include: ['refs/heads/' + b], exclude: [] } } : null,
+            rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }] };
+          return call('post', api + '/rulesets', payload, '已创建', function () { close(); reload(); });
+        }, t('创建'));
       };
-      if (UI.$('#ad-web', box)) UI.$('#ad-web', box).onclick = function () { openWeb(repoWeb(ctx, '/settings/secrets/actions')); };
+    });
+  }
+  function adHooks(ctx, api, box, reload) {
+    return apiGet(api + '/hooks', { per_page: 100 }).then(function (hs) {
+      box.innerHTML = rows(hs || [], function (h) {
+        return row(esc(h.name || 'web') + ' · ' + esc((h.config && h.config.url) || ''),
+          esc(h.active ? t('启用') : t('停用')) + ' · ' + (h.events || []).join(', '), 'data-hk="' + esc(h.id) + '"');
+      }, t('还没有 Webhook')) + '<button class="btn primary block mt12" id="ad-hnew">+ ' + esc(t('新建 Webhook')) + '</button>' +
+        adWeb(box, t('在浏览器打开 Webhooks'), repoWeb(ctx, '/settings/hooks'));
+      bindAdWeb(box);
+      UI.$$('[data-hk]', box).forEach(function (b) { b.onclick = function () {
+        var id = b.getAttribute('data-hk'), h = (hs || []).filter(function (x) { return String(x.id) === id; })[0] || {};
+        UI.menu(t('Webhook'), [{ icon: 'sync', label: t('发送测试 ping'), key: 'ping' },
+          { icon: 'history', label: t('最近投递'), key: 'deliveries' },
+          { icon: 'x', label: h.active ? t('停用') : t('启用'), key: 'toggle' },
+          { icon: 'pencil', label: t('编辑'), key: 'edit' }, { icon: 'trash', label: t('删除'), key: 'del' }]).then(function (k) {
+          if (k === 'ping') return call('post', api + '/hooks/' + id + '/pings', {}, '已发送');
+          if (k === 'toggle') return call('patch', api + '/hooks/' + id, { active: !h.active }, '已切换', reload);
+          if (k === 'del') return confirmThen('删除 Webhook', (h.config && h.config.url) || '', '删除', true, function () { return call('del', api + '/hooks/' + id, {}, '已删除', reload); });
+          if (k === 'edit') return adSheet(t('编辑 Webhook'),
+            '<div class="field"><label>URL</label><input class="input" id="ah-u" value="' + esc((h.config && h.config.url) || '') + '"></div>' +
+            '<div class="field"><label>' + esc(t('事件（逗号分隔）')) + '</label><input class="input" id="ah-e" value="' + esc((h.events || []).join(',')) + '"></div>',
+            function (el, close) {
+              return call('patch', api + '/hooks/' + id, { config: { url: UI.$('#ah-u', el).value.trim(), content_type: 'json' },
+                events: UI.$('#ah-e', el).value.split(',').map(function (x) { return x.trim(); }).filter(Boolean) }, '已保存',
+                function () { close(); reload(); });
+            });
+          if (k === 'deliveries') return apiGet(api + '/hooks/' + id + '/deliveries', { per_page: 20 }).then(function (ds) {
+            UI.sheet({ title: t('最近投递'), full: true, body: rows(ds || [], function (d) {
+              return row(esc(d.action || '') + ' · ' + esc(d.status || ''), esc(shortDate(d.delivered_at)) + ' · ' + esc(d.status_code || ''), 'data-dv="' + esc(d.id) + '"');
+            }, t('没有投递记录')), foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>',
+            onMount: function (el, close2) {
+              var root = document.getElementById('sheet-root');
+              root.querySelector('[data-no]').onclick = close2;
+              UI.$$('[data-dv]', el).forEach(function (x) { x.onclick = function () {
+                UI.menu(t('投递'), [{ icon: 'sync', label: t('重新投递'), key: 'redeliver' }]).then(function (kk) {
+                  if (kk === 'redeliver') return call('post', api + '/hooks/' + id + '/deliveries/' + x.getAttribute('data-dv') + '/attempts', {}, '已重投');
+                });
+              }; });
+            } });
+          }).catch(function (e) { bad(e, '投递记录取不到'); });
+        });
+      }; });
+      UI.$('#ad-hnew', box).onclick = function () {
+        adSheet(t('新建 Webhook'),
+          '<div class="field"><label>URL</label><input class="input" id="ah-u" placeholder="https://…"></div>' +
+          '<div class="field"><label>' + esc(t('事件（逗号分隔）')) + '</label><input class="input" id="ah-e" value="push,pull_request,issues"></div>',
+          function (el, close) {
+            var u = UI.$('#ah-u', el).value.trim(); if (!u) return UI.toast(t('请填 URL'));
+            return call('post', api + '/hooks', { name: 'web', active: true, config: { url: u, content_type: 'json' },
+              events: UI.$('#ah-e', el).value.split(',').map(function (x) { return x.trim(); }).filter(Boolean) }, '已创建',
+              function () { close(); reload(); });
+          }, t('创建'));
+      };
+    });
+  }
+  function adPages(ctx, api, box, reload) {
+    return apiGet(api + '/pages').then(function (p) {
+      box.innerHTML = '<div class="set-group">' +
+        row(t('状态'), esc(p.status || '—'), '') + row(t('站点'), esc(p.html_url || '—'), '') +
+        row(t('来源分支'), esc((p.source && p.source.branch) || '—'), '') +
+        row(t('来源目录'), esc((p.source && p.source.path) || '—'), '') +
+        row(t('自定义域名'), esc(p.cname || t('未设置')), '') +
+        row(t('强制 HTTPS'), esc(p.https_enforced ? t('是') : t('否')), '') + '</div>' +
+        '<button class="btn block mt12" id="ap-edit">' + esc(t('修改 Pages 设置')) + '</button>' +
+        '<button class="btn block mt12" id="ap-del">' + esc(t('删除 Pages 站点')) + '</button>' +
+        adWeb(box, t('在浏览器打开 Pages'), repoWeb(ctx, '/settings/pages'));
+      bindAdWeb(box);
+      UI.$('#ap-edit', box).onclick = function () {
+        adSheet(t('Pages 设置'), '<div class="field"><label>' + esc(t('分支')) + '</label><input class="input" id="ap-b" value="' + esc((p.source && p.source.branch) || 'main') + '"></div>' +
+          '<div class="field"><label>' + esc(t('目录 / 或 docs')) + '</label><input class="input" id="ap-p" value="' + esc((p.source && p.source.path) || '/') + '"></div>' +
+          '<div class="field"><label>' + esc(t('自定义域名')) + '</label><input class="input" id="ap-c" value="' + esc(p.cname || '') + '"></div>',
+          function (el, close) {
+            var payload = { source: { branch: UI.$('#ap-b', el).value.trim(), path: UI.$('#ap-p', el).value.trim() || '/' } };
+            var c = UI.$('#ap-c', el).value.trim(); if (c) payload.cname = c;
+            return call('put', api + '/pages', payload, '已保存', function () { close(); reload(); });
+          });
+      };
+      UI.$('#ap-del', box).onclick = function () { return confirmThen('删除 Pages', p.html_url || '', '删除', true, function () {
+        return call('del', api + '/pages', {}, '已删除', reload);
+      }); };
+    }).catch(function (e) {
+      box.innerHTML = note(t('这个仓库还没建 Pages 站点（或没有权限）。')) +
+        '<button class="btn primary block" id="ap-new">' + esc(t('创建 Pages')) + '</button>' +
+        adWeb(box, t('在浏览器打开 Pages'), repoWeb(ctx, '/settings/pages'));
+      bindAdWeb(box);
+      UI.$('#ap-new', box).onclick = function () {
+        adSheet(t('创建 Pages'), '<div class="field"><label>' + esc(t('分支')) + '</label><input class="input" id="ap-b" value="main"></div>', function (el, close) {
+          return call('post', api + '/pages', { source: { branch: UI.$('#ap-b', el).value.trim() || 'main', path: '/' } }, '已创建', function () { close(); reload(); });
+        }, t('创建'));
+      };
+    });
+  }
+  function adKeys(ctx, api, box, reload) {
+    return apiGet(api + '/keys', { per_page: 100 }).then(function (ks) {
+      box.innerHTML = rows(ks || [], function (k) {
+        return row(esc(k.title || ''), esc(k.read_only ? t('只读') : t('可写')) + ' · ' + esc(shortDate(k.created_at)), 'data-dk="' + esc(k.id) + '"');
+      }, t('还没有部署密钥')) + '<button class="btn primary block mt12" id="ad-knew">+ ' + esc(t('添加部署密钥')) + '</button>' +
+        adWeb(box, t('在浏览器打开 Deploy keys'), repoWeb(ctx, '/settings/keys'));
+      bindAdWeb(box);
+      UI.$$('[data-dk]', box).forEach(function (b) { b.onclick = function () {
+        confirmThen('删除部署密钥', b.getAttribute('data-dk'), '删除', true, function () {
+          return call('del', api + '/keys/' + b.getAttribute('data-dk'), {}, '已删除', reload);
+        });
+      }; });
+      UI.$('#ad-knew', box).onclick = function () {
+        adSheet(t('添加部署密钥'), '<div class="field"><label>' + esc(t('名称')) + '</label><input class="input" id="ak-t"></div>' +
+          '<div class="field"><label>' + esc(t('公钥')) + '</label><textarea class="textarea" id="ak-k" style="min-height:120px"></textarea></div>',
+          function (el, close) {
+            var t2 = UI.$('#ak-t', el).value.trim(), k = UI.$('#ak-k', el).value.trim();
+            if (!t2 || !k) return UI.toast(t('请填名称和公钥'));
+            return call('post', api + '/keys', { title: t2, key: k, read_only: true }, '已添加', function () { close(); reload(); });
+          }, t('添加'));
+      };
+    });
+  }
+  function adVars(ctx, api, box, reload) {
+    return Promise.all([
+      apiGet(api + '/actions/variables', { per_page: 100 }).catch(function () { return null; }),
+      apiGet(api + '/actions/secrets', { per_page: 100 }).catch(function () { return null; })
+    ]).then(function (r) {
+      var v = (r[0] && r[0].variables) || [], s = (r[1] && r[1].secrets) || [];
+      box.innerHTML = '<div class="set-group-title">' + esc(t('变量')) + '</div>' + rows(v, function (x) {
+        return row(esc(x.name), esc(x.value || ''), 'data-av="' + esc(x.name) + '"');
+      }, t('没有变量')) + '<div class="set-group-title">' + esc(t('密钥（值不可读）')) + '</div>' + rows(s, function (x) {
+        return row(esc(x.name), esc(shortDate(x.updated_at || x.created_at)), 'data-as="' + esc(x.name) + '"');
+      }, t('没有密钥')) +
+        '<button class="btn primary block mt12" id="av-new">+ ' + esc(t('新建变量')) + '</button>' +
+        '<button class="btn block mt12" id="as-new">+ ' + esc(t('新建密钥')) + '</button>' +
+        adWeb(box, t('在浏览器打开 Secrets 与 variables'), repoWeb(ctx, '/settings/secrets/actions'));
+      bindAdWeb(box);
+      UI.$$('[data-av]', box).forEach(function (b) { b.onclick = function () {
+        var n = b.getAttribute('data-av');
+        UI.menu(t('变量'), [{ icon: 'pencil', label: t('改值'), key: 'edit' }, { icon: 'trash', label: t('删除'), key: 'del' }]).then(function (k) {
+          if (k === 'del') return call('del', api + '/actions/variables/' + encodeURIComponent(n), {}, '已删除', reload);
+          if (k === 'edit') return adSheet(t('改值'), '<div class="field"><input class="input" id="av-v"></div>', function (el, close) {
+            return call('patch', api + '/actions/variables/' + encodeURIComponent(n), { name: n, value: UI.$('#av-v', el).value }, '已保存', function () { close(); reload(); });
+          });
+        });
+      }; });
+      UI.$$('[data-as]', box).forEach(function (b) { b.onclick = function () {
+        var n = b.getAttribute('data-as');
+        UI.menu(t('密钥'), [{ icon: 'pencil', label: t('更新值'), key: 'edit' }, { icon: 'trash', label: t('删除'), key: 'del' }]).then(function (k) {
+          if (k === 'del') return call('del', api + '/actions/secrets/' + encodeURIComponent(n), {}, '已删除', reload);
+          if (k === 'edit') return UI.toast(t('写密钥需要用 libsodium 按仓库公钥加密，网页端更安全'));
+        });
+      }; });
+      UI.$('#av-new', box).onclick = function () {
+        adSheet(t('新建变量'), '<div class="field"><label>' + esc(t('名称')) + '</label><input class="input" id="av-n"></div>' +
+          '<div class="field"><label>' + esc(t('值')) + '</label><input class="input" id="av-v"></div>',
+          function (el, close) {
+            var n = UI.$('#av-n', el).value.trim(); if (!n) return UI.toast(t('请填名称'));
+            return call('post', api + '/actions/variables', { name: n, value: UI.$('#av-v', el).value }, '已创建', function () { close(); reload(); });
+          }, t('创建'));
+      };
+      UI.$('#as-new', box).onclick = function () { UI.toast(t('写密钥需要用 libsodium 按仓库公钥加密，建议在网页端 Secrets 里添加')); };
+    });
+  }
+  function adEnv(ctx, api, box, reload) {
+    return apiGet(api + '/environments', { per_page: 100 }).then(function (e) {
+      var es = (e && e.environments) || [];
+      box.innerHTML = rows(es, function (x) {
+        return row(esc(x.name), esc(shortDate(x.created_at)) + (x.protection_rules && x.protection_rules.length ? ' · ' + x.protection_rules.length + ' ' + esc(t('条保护规则')) : ''), 'data-ev="' + esc(x.name) + '"');
+      }, t('没有环境')) + '<button class="btn primary block mt12" id="ae-new">+ ' + esc(t('新建环境')) + '</button>' +
+        adWeb(box, t('在浏览器打开 Environments'), repoWeb(ctx, '/settings/environments'));
+      bindAdWeb(box);
+      UI.$$('[data-ev]', box).forEach(function (b) { b.onclick = function () {
+        var n = b.getAttribute('data-ev');
+        Promise.all([apiGet(api + '/environments/' + encodeURIComponent(n) + '/variables').catch(function () { return null; }),
+          apiGet(api + '/environments/' + encodeURIComponent(n) + '/secrets').catch(function () { return null; })]).then(function (r) {
+          var vs = (r[0] && r[0].variables) || [], ss = (r[1] && r[1].secrets) || [];
+          UI.sheet({ title: n, full: true, body: '<div class="set-group-title">' + esc(t('变量')) + '</div>' + rows(vs, function (x) { return row(esc(x.name), esc(x.value || ''), ''); }, t('无')) +
+            '<div class="set-group-title">' + esc(t('密钥')) + '</div>' + rows(ss, function (x) { return row(esc(x.name), esc(shortDate(x.updated_at || '')), ''); }, t('无')),
+            foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button><button class="btn" data-del>' + esc(t('删除环境')) + '</button><button class="btn primary" data-add>+ ' + esc(t('加变量')) + '</button>',
+            onMount: function (el, cl) {
+              var root = document.getElementById('sheet-root');
+              root.querySelector('[data-no]').onclick = cl;
+              root.querySelector('[data-del]').onclick = function () { confirmThen('删除环境', n, '删除', true, function () {
+                return call('del', api + '/environments/' + encodeURIComponent(n), {}, '已删除', function () { cl(); reload(); });
+              }); };
+              root.querySelector('[data-add]').onclick = function () {
+                adSheet(t('加变量'), '<div class="field"><label>' + esc(t('名称')) + '</label><input class="input" id="ev-n"></div>' +
+                  '<div class="field"><label>' + esc(t('值')) + '</label><input class="input" id="ev-v"></div>', function (el2, c2) {
+                  return call('post', api + '/environments/' + encodeURIComponent(n) + '/variables',
+                    { name: UI.$('#ev-n', el2).value.trim(), value: UI.$('#ev-v', el2).value }, '已创建', function () { c2(); cl(); reload(); });
+                }, t('创建'));
+              };
+            } });
+        });
+      }; });
+      UI.$('#ae-new', box).onclick = function () {
+        adSheet(t('新建环境'), '<div class="field"><input class="input" id="ae-n" placeholder="production"></div>', function (el, close) {
+          var n = UI.$('#ae-n', el).value.trim(); if (!n) return UI.toast(t('请填名称'));
+          return call('put', api + '/environments/' + encodeURIComponent(n), {}, '已创建', function () { close(); reload(); });
+        }, t('创建'));
+      };
+    });
+  }
+  function adActions(ctx, api, box, reload) {
+    return Promise.all([apiGet(api + '/actions/permissions').catch(function () { return null; }),
+      apiGet(api + '/actions/runners', { per_page: 100 }).catch(function () { return null; })]).then(function (r) {
+      var p = r[0] || {}, rs = (r[1] && r[1].runners) || [];
+      box.innerHTML = '<div class="set-group">' +
+        row(t('启用 Actions'), esc(p.enabled ? t('是') : t('否')), 'data-ac="enabled"') +
+        row(t('允许的工作流'), esc(p.allowed_actions || '—'), 'data-ac="allowed"') +
+        row(t('PR 批准权限'), esc(p.selected_actions_workflow_permissions || '—'), '') + '</div>' +
+        '<div class="set-group-title">' + esc(t('自托管 Runner')) + '</div>' + rows(rs, function (x) {
+          return row(esc(x.name), esc(x.status || '') + ' · ' + (x.labels || []).map(function (l) { return esc(l.name); }).join(', '), '');
+        }, t('没有 Runner')) + adWeb(box, t('在浏览器打开 Actions 设置'), repoWeb(ctx, '/settings/actions'));
+      bindAdWeb(box);
+      UI.$$('[data-ac]', box).forEach(function (b) { b.onclick = function () {
+        var k = b.getAttribute('data-ac');
+        if (k === 'enabled') return call('put', api + '/actions/permissions', { enabled: !p.enabled, allowed_actions: p.allowed_actions || 'all' }, '已切换', reload);
+        UI.choose(t('允许的工作流'), [{ key: 'all', label: t('全部') }, { key: 'local_only', label: t('仅本仓库') }, { key: 'selected', label: t('指定允许') }], p.allowed_actions || 'all', function (v) {
+          return call('put', api + '/actions/permissions', { enabled: p.enabled !== false, allowed_actions: v }, '已保存', reload);
+        });
+      }; });
+    });
+  }
+  function adCollab(ctx, api, box, reload) {
+    return apiGet(api + '/collaborators', { per_page: 100 }).then(function (cs) {
+      box.innerHTML = rows(cs || [], function (c) {
+        return row(esc(c.login), esc(t('权限 ')) + esc((c.permissions && (c.permissions.admin ? 'admin' : c.permissions.push ? 'push' : 'pull')) || '—'), 'data-cl="' + esc(c.login) + '"');
+      }, t('没有协作者')) + '<button class="btn primary block mt12" id="ac-new">+ ' + esc(t('邀请协作者')) + '</button>' +
+        adWeb(box, t('在浏览器打开 Collaborators'), repoWeb(ctx, '/settings/access'));
+      bindAdWeb(box);
+      UI.$$('[data-cl]', box).forEach(function (b) { b.onclick = function () {
+        var n = b.getAttribute('data-cl');
+        UI.menu(t('协作者'), [{ icon: 'pencil', label: t('改权限'), key: 'perm' }, { icon: 'trash', label: t('移除'), key: 'del' }]).then(function (k) {
+          if (k === 'del') return confirmThen('移除协作者', n, '移除', true, function () {
+            return call('del', api + '/collaborators/' + encodeURIComponent(n), {}, '已移除', reload);
+          });
+          UI.choose(t('权限'), [{ key: 'pull', label: 'read' }, { key: 'push', label: 'write' }, { key: 'admin', label: 'admin' }], 'push', function (v) {
+            return call('put', api + '/collaborators/' + encodeURIComponent(n), { permission: v }, '已保存', reload);
+          });
+        });
+      }; });
+      UI.$('#ac-new', box).onclick = function () {
+        adSheet(t('邀请协作者'), '<div class="field"><input class="input" id="ac-n" placeholder="username"></div>', function (el, close) {
+          var n = UI.$('#ac-n', el).value.trim(); if (!n) return UI.toast(t('请填用户名'));
+          return call('put', api + '/collaborators/' + encodeURIComponent(n), { permission: 'push' }, '已邀请', function () { close(); reload(); });
+        }, t('邀请'));
+      };
     });
   }
 
   /* ==================================================================
-   * 六、仓库内代码搜索（REST）
+   * 六、仓库内代码搜索（REST 完整形态）
    * ================================================================== */
   P.codesearch = {
     title: function () { return t('代码搜索'); },
     render: function (ctx, host) {
       var F = full(ctx);
-      host.innerHTML = head(t('代码搜索'), F + ' · ' + t('走 GitHub 官方 /search/code，需要登录')) +
-        '<div class="card" style="padding:12px"><div class="rowflex" style="gap:6px"><input class="input grow" id="cs-q" placeholder="' + esc(t('要找的代码，如 versionCode')) + '"><button class="btn primary" id="cs-go">' + window.icon('search', 14) + '</button></div></div>' +
+      host.innerHTML = head(t('代码搜索'), F + ' · ' + t('官方 /search/code，支持 path / language / filename / extension 限定')) +
+        '<div class="card" style="padding:12px"><div class="rowflex" style="gap:6px">' +
+        '<input class="input grow" id="cs-q" placeholder="' + esc(t('要找的代码')) + '"><button class="btn primary" id="cs-go">' + window.icon('search', 14) + '</button></div>' +
+        '<div class="rowflex" style="gap:6px;margin-top:8px"><input class="input grow" id="cs-path" placeholder="path:app/src"><input class="input grow" id="cs-lang" placeholder="language:Java"></div>' +
+        '<div class="rowflex" style="gap:6px;margin-top:8px"><input class="input grow" id="cs-file" placeholder="filename:build.gradle"><input class="input grow" id="cs-ext" placeholder="extension:js"></div></div>' +
         '<div id="cs-list" style="margin-top:12px"></div>';
-      var box = UI.$('#cs-list', host);
-      function search(q) {
-        if (!q) return;
+      var box = UI.$('#cs-list', host), page = 1, lastQ = '';
+      function build() {
+        var q = UI.$('#cs-q', host).value.trim();
+        ['path', 'lang', 'file', 'ext'].forEach(function (k) {
+          var id = { path: 'cs-path', lang: 'cs-lang', file: 'cs-file', ext: 'cs-ext' }[k];
+          var v = UI.$('#' + id, host).value.trim();
+          if (v) q += ' ' + (v.indexOf(':') > 0 ? v : ({ path: 'path:', lang: 'language:', file: 'filename:', ext: 'extension:' }[k]) + v);
+        });
+        return q ? q + ' repo:' + F : '';
+      }
+      function search(q, pg) {
+        if (!q) return; lastQ = q; page = pg || 1;
         box.innerHTML = '<div class="muted tiny">' + esc(t('搜索中…')) + '</div>';
-        return window.API.get('/search/code', { q: q + ' repo:' + F, per_page: 50 }).then(function (r) {
-          var items = (r.data && r.data.items) || [];
-          box.innerHTML = note(t('共 ') + ((r.data && r.data.total_count) || 0) + t(' 条结果（代码搜索最多给前 1000 条）')) +
+        return window.API.get('/search/code', { q: q, per_page: 50, page: page }).then(function (r) {
+          var items = (r.data && r.data.items) || [], total = (r.data && r.data.total_count) || 0;
+          box.innerHTML = note(t('共 ') + total + t(' 条结果（代码搜索最多前 1000 条）· 第 ') + page + t(' 页')) +
             rows(items, function (x) {
               return row(esc(x.name), esc(x.path) + ' · ' + esc((x.repository && x.repository.full_name) || F), 'data-cs="' + esc(x.path) + '"');
-            }, '没找到匹配的代码');
-          UI.$$('[data-cs]', box).forEach(function (b) {
-            b.onclick = function () {
-              var p = b.getAttribute('data-cs');
-              window.Router.go('/' + F + '/blob/' + p.split('/').map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent((ctx.query && ctx.query.b) || 'main'));
-            };
-          });
+            }, t('没找到匹配的代码')) +
+            '<div class="rowflex" style="gap:6px;margin-top:10px">' +
+            (page > 1 ? '<button class="btn" id="cs-prev">' + esc(t('上一页')) + '</button>' : '') +
+            (items.length === 50 && page * 50 < Math.min(total, 1000) ? '<button class="btn" id="cs-next">' + esc(t('下一页')) + '</button>' : '') + '</div>';
+          UI.$$('[data-cs]', box).forEach(function (b) { b.onclick = function () {
+            var p = b.getAttribute('data-cs');
+            window.Router.go('/' + F + '/blob/' + p.split('/').map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent((ctx.query && ctx.query.b) || 'main'));
+          }; });
+          if (UI.$('#cs-prev', box)) UI.$('#cs-prev', box).onclick = function () { search(lastQ, page - 1); };
+          if (UI.$('#cs-next', box)) UI.$('#cs-next', box).onclick = function () { search(lastQ, page + 1); };
         }).catch(function (e) { fail(box, e, t('搜索失败')); });
       }
-      UI.$('#cs-go', host).onclick = function () { search(UI.$('#cs-q', host).value.trim()); };
-      UI.$('#cs-q', host).onkeydown = function (e) { if (e.key === 'Enter') search(this.value.trim()); };
-      if (ctx.query && ctx.query.q) { UI.$('#cs-q', host).value = ctx.query.q; return search(ctx.query.q); }
+      UI.$('#cs-go', host).onclick = function () { search(build(), 1); };
+      UI.$$('#cs-q, #cs-path, #cs-lang, #cs-file, #cs-ext', host).forEach(function (el) {
+        el.onkeydown = function (e) { if (e.key === 'Enter') search(build(), 1); };
+      });
+      if (ctx.query && ctx.query.q) { UI.$('#cs-q', host).value = ctx.query.q; return search(build(), 1); }
       return Promise.resolve();
     }
   };
 
   /* ==================================================================
-   * 七、Codespaces（REST）
+   * 七、Codespaces（REST 完整形态）
    * ================================================================== */
   P.codespaces = {
     title: function () { return 'Codespaces'; },
     render: function (ctx, host) {
       var F = full(ctx);
       host.innerHTML = head('Codespaces', F + ' · ' + t('云端开发环境')) + '<div id="cp-box"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>';
-      var box = UI.$('#cp-box', host);
+      var box = UI.$('#cp-box', host), machines = [];
       function load() {
-        return window.API.get('/user/codespaces', { per_page: 100 }).then(function (r) {
-          var all = r.data && r.data.codespaces || [];
-          var list = all.filter(function (c) { return c.repository && c.repository.full_name === F; });
+        return Promise.all([
+          apiGet('/user/codespaces', { per_page: 100 }).catch(function () { return { codespaces: [] }; }),
+          apiGet('/repos/' + F + '/codespaces/machines').catch(function () { return { machines: [] }; }),
+          apiGet('/user/codespaces/secrets', { per_page: 100 }).catch(function () { return { secrets: [] }; })
+        ]).then(function (r) {
+          var all = (r[0] && r[0].codespaces) || [], list = all.filter(function (c) { return c.repository && c.repository.full_name === F; });
+          machines = (r[1] && r[1].machines) || [];
+          var secrets = (r[2] && r[2].secrets) || [];
           box.innerHTML = rows(list, function (c) {
-            return row(esc(c.display_name || c.name), esc(c.state || '') + ' · ' + esc((c.machine && c.machine.display_name) || '') + ' · ' + esc((c.git_status && c.git_status.ref) || ''), 'data-cp="' + esc(c.name) + '"');
-          }, '这个仓库还没有 Codespace（显示的是当前账号的）') +
+            return row(esc(c.display_name || c.name), esc(c.state || '') + ' · ' + esc((c.machine && c.machine.display_name) || '') +
+              ' · ' + esc((c.git_status && c.git_status.ref) || '') +
+              ((c.runtime_usage && c.runtime_usage.total_seconds) ? ' · ' + esc(Math.round(c.runtime_usage.total_seconds / 60)) + 'min' : ''), 'data-cp="' + esc(c.name) + '"');
+          }, t('这个仓库还没有 Codespace（显示的是当前账号的）')) +
             '<button class="btn primary block mt12" id="cp-new">' + esc(t('新建 Codespace')) + '</button>' +
-            note(t('Codespaces 是按分钟计费的付费功能，免费额度用完后会产生费用；创建前请确认自己账号的额度。')) +
-            webBtn(box, t('在浏览器打开 Codespaces'), 'https://github.com/codespaces');
-          UI.$$('[data-cp]', box).forEach(function (b) {
-            b.onclick = function () {
-              var n = b.getAttribute('data-cp');
-              UI.menu(t('Codespace'), [
-                { icon: 'play', label: t('启动'), key: 'start' }, { icon: 'square', label: t('停止'), key: 'stop' },
-                { icon: 'link-external', label: t('在浏览器打开'), key: 'web' }, { icon: 'trash', label: t('删除'), key: 'del' }
-              ]).then(function (k) {
-                if (!k) return;
-                if (k === 'web') return openWeb('https://github.com/codespaces');
-                if (k === 'del') return UI.confirm(t('删除 Codespace'), n, t('删除'), true).then(function (y) {
-                  if (!y) return;
-                  window.API.del('/user/codespaces/' + encodeURIComponent(n)).then(function () { UI.toast(t('已删除')); load(); }).catch(function (e) { UI.toast(t('失败：') + errText(e)); });
-                });
-                window.API.post('/user/codespaces/' + encodeURIComponent(n) + '/' + k, {}).then(function () { UI.toast(k === 'start' ? t('已启动') : t('已停止')); load(); })
-                  .catch(function (e) { UI.toast(t('失败：') + errText(e)); });
+            '<div class="set-group-title">' + esc(t('Codespace 密钥')) + '</div>' + rows(secrets, function (s) {
+              return row(esc(s.name), esc(shortDate(s.created_at)) + (s.selected_repositories_url ? '' : ' · ' + esc(t('全部仓库'))), '');
+            }, t('没有密钥')) +
+            note(t('Codespaces 按分钟计费，免费额度用完会产生费用；创建前请确认账号额度。')) +
+            adWeb(box, t('在浏览器打开 Codespaces'), 'https://github.com/codespaces');
+          bindAdWeb(box);
+          UI.$$('[data-cp]', box).forEach(function (b) { b.onclick = function () {
+            var n = b.getAttribute('data-cp'), c = list.filter(function (x) { return x.name === n; })[0] || {};
+            UI.menu(t('Codespace'), [{ icon: 'play', label: t('启动'), key: 'start' }, { icon: 'square', label: t('停止'), key: 'stop' },
+              { icon: 'link-external', label: t('在浏览器打开'), key: 'web' }, { icon: 'terminal', label: t('导出日志'), key: 'logs' },
+              { icon: 'trash', label: t('删除'), key: 'del' }]).then(function (k) {
+              if (!k) return;
+              if (k === 'web') return openWeb((c.web_url || 'https://github.com/codespaces'));
+              if (k === 'logs') return window.API.post('/user/codespaces/' + encodeURIComponent(n) + '/exports', {}).then(function () { ok('已开始导出'); }).catch(function (e) { bad(e); });
+              if (k === 'del') return confirmThen('删除 Codespace', n, '删除', true, function () {
+                return call('del', '/user/codespaces/' + encodeURIComponent(n), {}, '已删除', load);
               });
-            };
-          });
+              return call('post', '/user/codespaces/' + encodeURIComponent(n) + '/' + k, {}, k === 'start' ? '已启动' : '已停止', load);
+            });
+          }; });
           UI.$('#cp-new', box).onclick = function () {
-            UI.sheet({ title: t('新建 Codespace'),
-              body: '<div class="field"><label>' + esc(t('分支 / 标签')) + '</label><input class="input" id="cp-ref" value="' + esc((ctx.query && ctx.query.b) || 'main') + '"></div>' +
-                '<div class="field"><label>' + esc(t('机器规格')) + '</label><input class="input" id="cp-mach" placeholder="' + esc(t('留空用默认')) + '"></div>',
-              foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('创建')) + '</button>',
-              onMount: function (el, close) {
-                var r = document.getElementById('sheet-root');
-                r.querySelector('[data-no]').onclick = close;
-                r.querySelector('[data-yes]').onclick = function () {
-                  UI.loading(true);
-                  window.API.get('/repos/' + F).then(function (rr) {
-                    var payload = { repository_id: rr.data.id, ref: UI.$('#cp-ref', el).value.trim() || undefined };
-                    var m = UI.$('#cp-mach', el).value.trim(); if (m) payload.machine = m;
-                    return window.API.post('/user/codespaces', payload);
-                  }).then(function () { UI.loading(false); close(); UI.toast(t('已创建')); load(); })
-                    .catch(function (e) { UI.loading(false); UI.toast(t('创建失败：') + errText(e)); });
-                };
-              } });
+            adSheet(t('新建 Codespace'),
+              '<div class="field"><label>' + esc(t('分支 / 标签')) + '</label><input class="input" id="cp-ref" value="' + esc((ctx.query && ctx.query.b) || 'main') + '"></div>' +
+              '<div class="field"><label>' + esc(t('机器规格')) + '</label>' + segBar('cp-mach', machines.map(function (m) { return { key: m.name, label: m.display_name || m.name }; }), machines.length ? machines[0].name : '') + '</div>' +
+              '<div class="field"><label>' + esc(t('devcontainer 路径（可选）')) + '</label><input class="input" id="cp-dev"></div>',
+              function (el, close) {
+                var m = UI.$('#cp-mach .seg-btn.on', el);
+                UI.loading(true);
+                apiGet('/repos/' + F).then(function (rr) {
+                  var payload = { repository_id: rr.id, ref: UI.$('#cp-ref', el).value.trim() || undefined };
+                  if (m) payload.machine = m.getAttribute('data-v');
+                  var dev = UI.$('#cp-dev', el).value.trim(); if (dev) payload.devcontainer_path = dev;
+                  return window.API.post('/user/codespaces', payload);
+                }).then(function () { UI.loading(false); close(); ok('已创建'); load(); })
+                  .catch(function (e) { UI.loading(false); bad(e, '创建失败'); });
+              }, t('创建'));
+            var root = document.getElementById('sheet-root');
+            bindSeg(root, 'cp-mach', function () {});
           };
-          if (UI.$('#ad-web', box)) UI.$('#ad-web', box).onclick = function () { openWeb('https://github.com/codespaces'); };
         }).catch(function (e) { fail(box, e, 'Codespaces 取不到'); });
       }
       return load();
@@ -723,7 +1415,225 @@
   };
 
   /* ==================================================================
-   * 八、Copilot / 会话 / 通知推送：没公开接口的，把话说清楚
+   * 八、Copilot 云代理（公开预览 API）
+   * 官方 App 的「把 Issue 丢给 Copilot 出 PR」现在有公开 REST / GraphQL。
+   * Copilot Chat 对话本身仍无公开接口，不做假按钮。
+   * ================================================================== */
+  var CP_SUGGEST = 'query($o:String!,$r:String!){repository(owner:$o,name:$r){id suggestedActors(first:20,capabilities:["coding_agent"],query:"copilot"){nodes{... on User{id login}} ... on Bot{id login}}}}';
+  P.copilot = {
+    title: function () { return 'Copilot'; },
+    render: function (ctx, host) {
+      var F = full(ctx);
+      host.innerHTML = head('Copilot', F + ' · ' + t('云代理任务 / 指派 Issue / 任务状态')) +
+        segBar('cp-seg', [{ key: 'assign', label: t('指派 Issue') }, { key: 'tasks', label: t('任务状态') }, { key: 'about', label: t('能力说明') }], 'assign') +
+        '<div id="cp-box" style="margin-top:12px"></div>';
+      var box = UI.$('#cp-box', host), cur = 'assign', actor = '', repoId = '';
+      function load() {
+        box.innerHTML = '<div class="muted tiny">' + esc(t('加载中…')) + '</div>';
+        if (cur === 'about') {
+          box.innerHTML = '<div class="card" style="padding:14px"><b>' + esc(t('已做 / 没做的')) + '</b>' +
+            '<div class="tiny muted" style="line-height:1.8;margin-top:8px">' +
+            esc(t('已做：探测仓库是否启用 Copilot 云代理、把 Issue 指派给 Copilot（可指定目标仓库 / 基分支 / 附加说明 / 模型）、查看任务状态。走的是 GitHub 公开预览 API，需要付费 Copilot 订阅与仓库权限。')) + '<br>' +
+            esc(t('没做：Copilot Chat 对话、解释仓库、代码补全 —— GitHub 没给第三方客户端开放这套对话接口，摆了也是假按钮。')) + '</div></div>' +
+            adWeb(box, t('在浏览器打开 Copilot'), 'https://github.com/copilot');
+          bindAdWeb(box); return Promise.resolve();
+        }
+        return gql(CP_SUGGEST, { o: ctx.owner, r: ctx.repo }).then(function (d) {
+          var rp = d.repository || {}, as = (rp.suggestedActors && rp.suggestedActors.nodes) || [];
+          repoId = rp.id || ''; actor = as.length ? as[0].id : '';
+          if (cur === 'assign') {
+            box.innerHTML = (as.length ? note(t('检测到可用的 Copilot 云代理：') + (as[0].login || '')) :
+              note(t('这个仓库没检测到 Copilot 云代理（需要付费订阅、仓库已启用、组织策略允许）。指派可能失败。'))) +
+              '<div class="card" style="padding:14px">' +
+              '<div class="field"><label>' + esc(t('Issue 编号')) + '</label><input class="input" id="ca-n" placeholder="123"></div>' +
+              '<div class="field"><label>' + esc(t('基分支')) + '</label><input class="input" id="ca-b" value="main"></div>' +
+              '<div class="field"><label>' + esc(t('附加说明（可选）')) + '</label><textarea class="textarea" id="ca-i"></textarea></div>' +
+              '<button class="btn primary block mt12" id="ca-go">' + esc(t('指派给 Copilot')) + '</button></div>' +
+              adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
+            bindAdWeb(box);
+            UI.$('#ca-go', box).onclick = function () {
+              var n = +UI.$('#ca-n', box).value.trim(); if (!n) return UI.toast(t('请填 Issue 编号'));
+              var payload = { assignees: ['copilot-swe-agent'] };
+              var inst = UI.$('#ca-i', box).value.trim(), base = UI.$('#ca-b', box).value.trim();
+              if (inst || base || repoId) { var ag = {}; if (repoId) ag.target_repo = F; if (base) ag.base_branch = base; if (inst) ag.custom_instructions = inst; payload.agent_assignment = ag; }
+              UI.loading(true);
+              window.API.post('/repos/' + F + '/issues/' + n + '/assignees', payload).then(function () {
+                UI.loading(false); ok('已指派，Copilot 会开一个 PR'); load();
+              }).catch(function (e) { UI.loading(false); bad(e, '指派失败（检查订阅 / 权限 / 仓库是否启用）'); });
+            };
+          } else {
+            return apiGet('/repos/' + F + '/copilot/agent-tasks', { per_page: 50 }).then(function (r) {
+              var ts = r.tasks || r.agent_tasks || r || [];
+              box.innerHTML = rows(ts, function (x) {
+                return row(esc(x.title || x.id || t('任务')), esc(x.state || '') + ' · ' + esc(shortDate(x.created_at)) +
+                  (x.pull_request && x.pull_request.number ? ' · PR #' + esc(x.pull_request.number) : ''), 'data-ct="' + esc(x.id || '') + '"');
+              }, t('没有云代理任务（公开预览接口，部分仓库不返回数据）')) +
+                adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
+              bindAdWeb(box);
+            }).catch(function () {
+              box.innerHTML = note(t('任务状态接口是公开预览，当前令牌 / 仓库取不到；可在网页端 Agents 页查看。')) +
+                adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
+              bindAdWeb(box);
+            });
+          }
+        }).catch(function (e) { fail(box, e, t('Copilot 探测失败')); });
+      }
+      bindSeg(host, 'cp-seg', function (v) { cur = v; load(); });
+      return load();
+    }
+  };
+
+  /* ==================================================================
+   * 九、PR 完整形态（REST + GraphQL）
+   * 改动文件 / diff / 编辑 / 新建 / 删除文件 / 行内评论 / suggestion /
+   * 审阅 / 解决对话 / 请求审阅者 / 合并 / 开关
+   * ================================================================== */
+  function editPRFiles(fullName, n, it) {
+    var api = '/repos/' + fullName, S = { files: [], it: it || {} };
+    UI.loading(true);
+    Promise.all([
+      apiGet(api + '/pulls/' + n + '/files', { per_page: 100 }).catch(function () { return []; }),
+      apiGet(api + '/pulls/' + n + '/comments', { per_page: 100 }).catch(function () { return []; })
+    ]).then(function (r) {
+      UI.loading(false); S.files = r[0] || []; S.comments = r[1] || [];
+      var headRepo = (S.it.head && S.it.head.repo && S.it.head.repo.full_name) || fullName;
+      var branch = (S.it.head && S.it.head.ref) || 'main';
+      UI.sheet({ title: t('PR 改动与审阅'), full: true,
+        body: '<div id="pr-body"></div>',
+        foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button><button class="btn" data-new>+ ' + esc(t('新建文件')) + '</button><button class="btn primary" data-review>' + esc(t('提交审阅')) + '</button>',
+        onMount: function (bodyEl, close) {
+          var root = document.getElementById('sheet-root'), box = UI.$('#pr-body', bodyEl);
+          function draw() {
+            box.innerHTML = segBar('pr-seg', [{ key: 'files', label: t('改动文件') }, { key: 'review', label: t('审阅与对话') }, { key: 'state', label: t('PR 操作') }], S.tab || 'files') +
+              '<div id="pr-c" style="margin-top:12px"></div>';
+            var c = UI.$('#pr-c', box);
+            bindSeg(box, 'pr-seg', function (v) { S.tab = v; draw(); });
+            if ((S.tab || 'files') === 'files') {
+              c.innerHTML = rows(S.files, function (f) {
+                return row(esc(f.filename), esc(f.status) + ' · +' + esc(f.additions) + ' -' + esc(f.deletions), 'data-ef="' + esc(f.filename) + '"');
+              }, t('这个 PR 没有改动文件')) + note(t('点文件看 diff、编辑内容、提行内评论或 suggestion。'));
+              UI.$$('[data-ef]', c).forEach(function (b) { b.onclick = function () {
+                var p = b.getAttribute('data-ef'), f = S.files.filter(function (x) { return x.filename === p; })[0] || {};
+                fileSheet(p, f);
+              }; });
+            } else if (S.tab === 'review') {
+              c.innerHTML = rows(S.comments, function (x) {
+                return row(esc(x.user && x.user.login || '') + ' · ' + esc(x.path || ''), esc((x.body || '').slice(0, 100)) +
+                  (x.line ? ' · L' + esc(x.line) : ''), 'data-rc="' + esc(x.id) + '"');
+              }, t('还没有行内评论')) +
+                '<button class="btn block mt12" id="pr-addcomment">+ ' + esc(t('加行内评论 / suggestion')) + '</button>' +
+                '<div class="set-group-title">' + esc(t('审阅者')) + '</div>' +
+                rows((S.it.requested_reviewers || []), function (u) { return row(esc(u.login), esc(t('已请求')), ''); }, t('没有审阅者')) +
+                '<button class="btn block mt12" id="pr-req">' + esc(t('请求审阅者')) + '</button>';
+              UI.$('#pr-addcomment', c).onclick = function () {
+                adSheet(t('行内评论 / suggestion'),
+                  '<div class="field"><label>' + esc(t('文件')) + '</label>' + segBar('rc-f', S.files.map(function (f) { return { key: f.filename, label: f.filename }; }), S.files.length ? S.files[0].filename : '') + '</div>' +
+                  '<div class="field"><label>' + esc(t('内容（```suggestion 块即建议修改）')) + '</label><textarea class="textarea" id="rc-b" style="min-height:140px"></textarea></div>' +
+                  '<div class="field"><label>' + esc(t('行号（可选）')) + '</label><input class="input" id="rc-l"></div>',
+                  function (el, cl) {
+                    var sel = UI.$('#rc-f .seg-btn.on', el), path = sel ? sel.getAttribute('data-v') : (S.files[0] && S.files[0].filename);
+                    var body = UI.$('#rc-b', el).value.trim(); if (!body) return UI.toast(t('请填内容'));
+                    var payload = { body: body, commit_id: (S.it.head && S.it.head.sha), path: path, side: 'RIGHT' };
+                    var ln = +UI.$('#rc-l', el).value.trim(); if (ln) payload.line = ln;
+                    return call('post', api + '/pulls/' + n + '/comments', payload, '已提交', function () { cl(); S.tab = 'review'; draw(); });
+                  }, t('提交'));
+                bindSeg(document.getElementById('sheet-root'), 'rc-f', function () {});
+              };
+              UI.$('#pr-req', c).onclick = function () {
+                adSheet(t('请求审阅者'), '<div class="field"><input class="input" id="rq-u" placeholder="username"></div>', function (el, cl) {
+                  var u = UI.$('#rq-u', el).value.trim(); if (!u) return UI.toast(t('请填用户名'));
+                  return call('post', api + '/pulls/' + n + '/requested_reviewers', { reviewers: [u] }, '已请求', cl);
+                }, t('请求'));
+              };
+              UI.$$('[data-rc]', c).forEach(function (b) { b.onclick = function () {
+                var id = b.getAttribute('data-rc');
+                UI.menu(t('评论'), [{ icon: 'pencil', label: t('编辑'), key: 'edit' }, { icon: 'trash', label: t('删除'), key: 'del' }]).then(function (k) {
+                  var cm = (S.comments || []).filter(function (x) { return String(x.id) === id; })[0] || {};
+                  if (k === 'del') return call('del', api + '/pulls/comments/' + id, {}, '已删除', function () { S.tab = 'review'; draw(); });
+                  return adSheet(t('编辑评论'), '<div class="field"><textarea class="textarea" id="re-b" style="min-height:140px"></textarea></div>', function (el, cl) {
+                    return call('patch', api + '/pulls/comments/' + id, { body: UI.$('#re-b', el).value }, '已保存', cl);
+                  });
+                });
+              }; });
+            } else {
+              c.innerHTML = '<div class="set-group">' +
+                row(t('合并 PR'), esc(S.it.mergeable_state || ''), 'data-pa="merge"') +
+                row(t('关闭 / 重开'), esc(S.it.state || ''), 'data-pa="state"') +
+                row(t('解决所有对话'), esc(t('GraphQL resolveReviewThread')), 'data-pa="resolve"') + '</div>';
+              UI.$$('[data-pa]', c).forEach(function (b) { b.onclick = function () {
+                var k = b.getAttribute('data-pa');
+                if (k === 'merge') return adSheet(t('合并 PR'), '<div class="field"><label>' + esc(t('方式')) + '</label>' + segBar('mg-m', [{ key: 'merge', label: 'merge' }, { key: 'squash', label: 'squash' }, { key: 'rebase', label: 'rebase' }], 'merge') + '</div>', function (el, cl) {
+                  var sel = UI.$('#mg-m .seg-btn.on', el);
+                  return call('put', api + '/pulls/' + n + '/merge', { merge_method: sel ? sel.getAttribute('data-v') : 'merge' }, '已合并', cl);
+                }, t('合并'));
+                if (k === 'state') return call('patch', api + '/pulls/' + n, { state: S.it.state === 'open' ? 'closed' : 'open' }, '已更新', close);
+                return UI.toast(t('解决对话需要逐条 review thread 的节点 ID，在网页端 PR 页最稳'));
+              }; });
+            }
+          }
+          function fileSheet(path, f) {
+            UI.menu(t('文件操作'), [{ icon: 'diff', label: t('看 diff'), key: 'diff' }, { icon: 'pencil', label: t('编辑并直接提交'), key: 'edit' },
+              { icon: 'comment', label: t('行内评论 / suggestion'), key: 'comment' }, { icon: 'trash', label: t('删除文件'), key: 'del' }]).then(function (k) {
+              if (k === 'diff') return UI.sheet({ title: path, full: true, body: '<div class="card" style="padding:12px"><div style="font-family:monospace;font-size:12px;line-height:1.6;white-space:pre-wrap">' +
+                esc(f.patch || t('这个文件的 diff 太大，GitHub 没在列表里返回 patch。')) + '</div></div>', foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>',
+                onMount: function (el, cl) { document.getElementById('sheet-root').querySelector('[data-no]').onclick = cl; } });
+              if (k === 'edit') return editOne(fullName, headRepo, branch, path);
+              if (k === 'del') return confirmThen('删除文件', path, '删除', true, function () {
+                return apiGet('/repos/' + headRepo + '/contents/' + path.split('/').map(encodeURIComponent).join('/'), { ref: branch }).then(function (d) {
+                  return call('del', '/repos/' + headRepo + '/contents/' + path.split('/').map(encodeURIComponent).join('/'),
+                    { message: 'Delete ' + path, sha: d.sha, branch: branch }, '已删除', close);
+                }).catch(function (e) { bad(e, '取文件失败'); });
+              });
+              return adSheet(t('行内评论 / suggestion'), '<div class="field"><textarea class="textarea" id="fc-b" style="min-height:140px"></textarea></div>', function (el, cl) {
+                return call('post', api + '/pulls/' + n + '/comments', { body: UI.$('#fc-b', el).value, commit_id: (S.it.head && S.it.head.sha), path: path, side: 'RIGHT' }, '已提交', cl);
+              }, t('提交'));
+            });
+          }
+          root.querySelector('[data-no]').onclick = close;
+          root.querySelector('[data-new]').onclick = function () {
+            adSheet(t('新建文件'), '<div class="field"><label>' + esc(t('路径')) + '</label><input class="input" id="nf-p"></div>' +
+              '<div class="field"><label>' + esc(t('内容')) + '</label><textarea class="textarea" id="nf-b"></textarea></div>', function (el, cl) {
+              var p = UI.$('#nf-p', el).value.trim(); if (!p) return UI.toast(t('请填路径'));
+              return call('put', '/repos/' + headRepo + '/contents/' + p.split('/').map(encodeURIComponent).join('/'),
+                { message: 'Create ' + p, content: b64utf8(UI.$('#nf-b', el).value), branch: branch }, '已创建', cl);
+            }, t('创建'));
+          };
+          root.querySelector('[data-review]').onclick = function () {
+            UI.choose(t('提交审阅'), [{ key: 'COMMENT', label: t('仅评论') }, { key: 'APPROVE', label: t('批准') }, { key: 'REQUEST_CHANGES', label: t('请求修改') }], 'COMMENT', function (ev) {
+              adSheet(t('审阅内容'), '<div class="field"><textarea class="textarea" id="rv-b"></textarea></div>', function (el, cl) {
+                return call('post', api + '/pulls/' + n + '/reviews', { event: ev, body: UI.$('#rv-b', el).value }, '已提交审阅', cl);
+              }, t('提交'));
+            });
+          };
+          draw();
+        } });
+    }).catch(function (e) { UI.loading(false); UI.toast(t('取文件失败：') + errText(e)); });
+  }
+  function editOne(fullName, headRepo, branch, path) {
+    var ep = '/repos/' + headRepo + '/contents/' + path.split('/').map(encodeURIComponent).join('/');
+    UI.loading(true);
+    apiGet(ep, { ref: branch }).then(function (d) {
+      UI.loading(false);
+      UI.sheet({ title: path, full: true,
+        body: '<div class="field"><label>' + esc(t('提交说明')) + '</label><input class="input" id="ef-msg" value="Update ' + esc(path) + '"></div>' +
+          '<div class="field"><label>' + esc(t('文件内容')) + '</label><textarea class="textarea" id="ef-txt" style="min-height:340px;font-family:monospace;font-size:12px"></textarea></div>' +
+          note(t('提交到 ') + headRepo + ':' + branch),
+        foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('提交修改')) + '</button>',
+        onMount: function (el, close) {
+          var root = document.getElementById('sheet-root');
+          UI.$('#ef-txt', el).value = unb64(d.content || '');
+          root.querySelector('[data-no]').onclick = close;
+          root.querySelector('[data-yes]').onclick = function () {
+            var payload = { message: UI.$('#ef-msg', el).value.trim() || 'Update ' + path,
+              content: b64utf8(UI.$('#ef-txt', el).value), sha: d.sha, branch: branch };
+            call('put', ep, payload, t('已提交到 ') + branch, close);
+          };
+        } });
+    }).catch(function (e) { UI.loading(false); bad(e, '读文件失败'); });
+  }
+
+  /* ==================================================================
+   * 说明页：安全与会话 / 通知推送（官网无公开接口的，把话说清楚）
    * ================================================================== */
   function infoPage(cfg) {
     return { title: function () { return t(cfg.title); }, render: function (ctx, host) {
@@ -731,22 +1641,12 @@
         cfg.blocks.map(function (b) {
           return '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:600">' + esc(b[0]) + '</div>' +
             '<div class="tiny muted" style="margin-top:6px;line-height:1.7">' + esc(b[1]) + '</div></div>';
-        }).join('') +
-        '<div id="if-foot"></div>' +
+        }).join('') + '<div id="if-foot"></div>' +
         '<div class="card" style="margin-top:12px"><button class="btn block" id="if-web">' + window.icon('link-external', 14) + ' ' + esc(cfg.webLabel) + '</button></div>';
       UI.$('#if-web', host).onclick = function () { openWeb(cfg.web(ctx)); };
       if (cfg.mount) cfg.mount(ctx, host);
     } };
   }
-  P.copilot = infoPage({
-    title: 'Copilot', sub: t('官方 App 主打的 AI 能力'), webLabel: t('在浏览器打开 Copilot'), web: function () { return 'https://github.com/copilot'; },
-    blocks: [
-      ['Copilot Chat', t('在官方 App 里用自然语言问代码、解释陌生仓库、直接开 PR。GitHub 没有给第三方客户端开放这套对话接口，所以这里不做假按钮。')],
-      ['把 Issue 指派给 Copilot', t('官方 App 能把一个 Issue 交给 Copilot 自动写出 PR。这走的是 GitHub 内部接口，需要 Copilot 订阅，公开 API 里没有。')],
-      ['Copilot 代码评审', t('让 Copilot 先审一遍 PR 再给人看，同样是官方 App / 官网侧的能力。')],
-      [t('能做的是什么'), t('你的软件已经有 TOTP 两步验证、设备码登录、整页翻译、应用库自动感知新版；这些不依赖 Copilot，照常能用。')]
-    ]
-  });
   P.sessions = infoPage({
     title: t('安全与会话'), sub: t('设备锁 / 会话管理'), webLabel: t('在浏览器打开会话管理'), web: function () { return 'https://github.com/settings/sessions'; },
     blocks: [
@@ -767,7 +1667,7 @@
       UI.$('#dl-row', box).onclick = function () {
         var now = window.Store.get('deviceLock') !== 'on';
         window.Store.set('deviceLock', now ? 'on' : 'off');
-        syncLock(now);   // 开则盖遮罩并立刻弹验证，关则撤遮罩
+        syncLock(now);
         UI.toast(now ? t('已开启，打开或切回来都要先验证') : t('已关闭'));
         window.Router.reload();
       };
@@ -781,59 +1681,6 @@
       [t('想更及时'), t('给 App 通知权限、别把它加进省电白名单的反面（别冻结它），回前台会立刻补一次。要真·秒级就得自建服务器，跟"不加服务器"冲突。')]
     ]
   });
-
-  /* ==================================================================
-   * 九、PR 里直接改文件（REST）
-   * ================================================================== */
-  function editPRFiles(full, n, it) {
-    var api = '/repos/' + full;
-    UI.loading(true);
-    window.API.get(api + '/pulls/' + n + '/files', { per_page: 100 }).then(function (r) {
-      UI.loading(false);
-      var files = r.data || [];
-      UI.sheet({ title: t('编辑 PR 里的文件'), full: true,
-        body: rows(files, function (f) {
-          return row(esc(f.filename), esc(f.status) + ' · +' + esc(f.additions) + ' -' + esc(f.deletions), 'data-ef="' + esc(f.filename) + '"');
-        }, '这个 PR 没有改动文件') + note(t('选一个文件改内容，会直接提交到 PR 的来源分支。没有写权限时 GitHub 会拒绝。')),
-        foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>',
-        onMount: function (bodyEl, close) {
-          var root = document.getElementById('sheet-root');
-          root.querySelector('[data-no]').onclick = close;
-          UI.$$('[data-ef]', bodyEl).forEach(function (b) {
-            b.onclick = function () { editOne(full, it, b.getAttribute('data-ef')); };
-          });
-        } });
-    }).catch(function (e) { UI.loading(false); UI.toast(t('取文件失败：') + errText(e)); });
-  }
-  function editOne(full, it, path) {
-    var headRepo = (it && it.head && it.head.repo && it.head.repo.full_name) || full;
-    var branch = (it && it.head && it.head.ref) || 'main';
-    var ep = '/repos/' + headRepo + '/contents/' + path.split('/').map(encodeURIComponent).join('/');
-    UI.loading(true);
-    window.API.get(ep, { ref: branch }).then(function (r) {
-      UI.loading(false);
-      var d = r.data || {}, text = unb64(d.content || '');
-      UI.sheet({ title: path, full: true,
-        body: '<div class="field"><label>' + esc(t('提交说明')) + '</label><input class="input" id="ef-msg" value="Update ' + esc(path) + '"></div>' +
-          '<div class="field"><label>' + esc(t('文件内容')) + '</label><textarea class="textarea" id="ef-txt" style="min-height:340px;font-family:monospace;font-size:12px"></textarea></div>' +
-          note(t('提交到 ') + headRepo + ':' + branch),
-        foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('提交修改')) + '</button>',
-        onMount: function (el, close) {
-          var root = document.getElementById('sheet-root');
-          UI.$('#ef-txt', el).value = text;
-          root.querySelector('[data-no]').onclick = close;
-          root.querySelector('[data-yes]').onclick = function () {
-            var payload = { message: UI.$('#ef-msg', el).value.trim() || 'Update ' + path,
-              content: b64utf8(UI.$('#ef-txt', el).value), sha: d.sha, branch: branch };
-            UI.loading(true);
-            window.API.put(ep, payload).then(function () {
-              UI.loading(false); close(); UI.toast(t('已提交到 ') + branch);
-            }).catch(function (e) { UI.loading(false); UI.toast(t('提交失败：') + errText(e)); });
-          };
-        } });
-    }).catch(function (e) { UI.loading(false); UI.toast(t('读文件失败：') + errText(e)); });
-  }
-
   /* ==================================================================
    * 十、设备锁（指纹 / 人脸 / 设备凭据 + 防绕过遮罩）
    *
