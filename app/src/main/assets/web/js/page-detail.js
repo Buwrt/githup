@@ -139,6 +139,7 @@
       if (isPR && it.state === 'open') {
         acts.push({ icon: 'eye', label: window.I18n.t('评审'), key: 'review' });
         acts.push({ icon: 'git-merge', label: window.I18n.t('合并'), key: 'merge' });
+        acts.push({ icon: 'file-code', label: window.I18n.t('编辑文件'), key: 'editfiles' });
       }
       acts.push({ icon: 'link-external', label: window.I18n.t('在浏览器打开'), key: 'web' });
     } else {
@@ -163,6 +164,11 @@
         if (k === 'assign') return pickAssignees(full, n);
         if (k === 'review') return reviewPR(full, n, it);
         if (k === 'merge') return mergePR(full, n, it);
+        if (k === 'editfiles') {
+          return window.Extras && window.Extras.editPRFiles
+            ? window.Extras.editPRFiles(full, n, it)
+            : UI.toast(window.I18n.t('当前版本不支持'));
+        }
       });
     } }]);
     document.getElementById('fab').hidden = false;

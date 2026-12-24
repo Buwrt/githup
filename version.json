@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-25",
-  "size": 1363265,
-  "sha256": "797cb2281c11f761cda1f1de959410736d573fad9cd9ef8b3badae7a0f34466b",
-  "src_sha256": "188f43e62ff0555c7b44c9c6a7f1c2129b9a7bc3772241ac0212a339af4328d8",
-  "notes": "githup v1.2.21（同版本换包）；按 NIX769/githup README 的 MIUIX 路线图落地视觉层：新增 web/css/miuix.css（HyperOS 色板/大标题卡片流/系统圆角阴影/深浅双主题/弹性缓动），设置页三行收成「外观」面板（六种强调色、三档圆角、动效开关、玻璃底栏、代码字号，改完即时生效），英文界面补 20 条词条；浅色画布 #f5f5f5、深色 #000。README 那条「打开瞬间自动比对、已是最新完全静默、版本号不变也能靠安装包指纹发新版」的建议，本就是本软件既有能力，本轮在 updater.js 里固化为 SILENT_WHEN_CURRENT + contentUpdate()，并把口径写进内容更新弹层。NIX fork 删掉的赞赏码/QQ 群/开源地址/下载位置/清理日志/形态等一律保留。三库统一发放 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1385211,
+  "sha256": "4d00733605d8a03d4c82a0bcebb3654a92d8bf833dcf30a24032f5ad9034517d",
+  "src_sha256": "63ea645878510d67710a558ba82b852a0772d9a323106c94be1ab6cef1222067",
+  "notes": "githup v1.2.21（同版本换包）；按官网功能清单补齐：Discussions 讨论区（GraphQL 发帖/回复/点赞/标答案）、Insights 仓库数据（流量/克隆/提交活跃/贡献者/语言/依赖 SBOM）、Security 三类告警（Dependabot/代码扫描/密钥扫描，可标记忽略）、Projects 看板只读、仓库高级设置（分支保护/Webhooks/Pages/部署密钥/Actions 变量与密钥）、仓库内代码搜索、Codespaces 列表与创建/启停/删除、PR 里直接编辑文件并提交到来源分支，以及设备锁（系统凭据确认）。Copilot Chat/指派 Copilot/远程登出会话/秒级真推送因 GitHub 无公开 API 或需自建服务器，做成说明卡 + 网页端入口，不放假按钮。新模块 page-extras.js 注册 10 个页面；入口挂在仓库「更多」菜单、仓库设置页、PR 操作菜单；英文补 177 条词条；JsBridge 新增系统凭据确认。三库统一发放 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

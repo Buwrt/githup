@@ -1133,6 +1133,19 @@
         if (segs[3]) return { name: 'release', ctx: Object.assign(ctx, { tab: 'releases', tag: segs[3] }) };
       }
       if (sub === 'commit' && segs[3]) return { name: 'commit', ctx: Object.assign(ctx, { tab: 'commits', sha: segs[3] }) };
+      /* 官网协作区 / 数据区 / 安全区 / 高级设置：这些是独立页面，
+         由 page-extras.js 注册到 Pages；不走 renderTab，所以不用进 allow。
+         ctx.extra 留给后面 /discussions/123 这类再深一层的参数。 */
+      var EXTRA_PAGES = {
+        discussions: 'discussions', insights: 'insights', security: 'security',
+        projects: 'projects', advanced: 'advanced', codesearch: 'codesearch',
+        codespaces: 'codespaces', copilot: 'copilot', sessions: 'sessions',
+        notifpush: 'notifpush'
+      };
+      if (EXTRA_PAGES[sub]) {
+        return { name: EXTRA_PAGES[sub],
+          ctx: Object.assign(ctx, { sub: sub, extra: segs.slice(3).join('/'), owner: ctx.owner, repo: ctx.repo }) };
+      }
       // 仓库子页白名单：不在名单里的第 3 段会被当成文件路径，
       // 所以每加一个 tab 都必须来这里登记，否则点进去只会落到代码页
       var allow = ['issues', 'pulls', 'actions', 'releases', 'commits', 'contributors', 'branches', 'tags', 'settings', 'stargazers', 'watchers', 'forks', 'milestones', 'collaborators'];

@@ -2,6 +2,7 @@ package com.hubmobile.app;
 
 import android.app.Activity;
 import android.app.DownloadManager;
+import android.app.KeyguardManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -8474,4 +8475,40 @@ public class JsBridge {
         }
     }
 
+
+    /* ================= 设备锁（官网 App 的指纹 / 人脸解锁等价能力）=================
+     * 不引第三方库、不碰生物特征：用系统 KeyguardManager 的「确认设备凭据」。
+     * 设备设了 PIN / 图案 / 指纹 / 人脸，系统自己决定用哪种来验证；
+     * App 只拿到一个系统界面，拿不到也存不了任何生物数据。
+     * API 21+ 就有 createConfirmDeviceCredentialIntent，minSdk 24 够用。
+     */
+    @JavascriptInterface
+    public boolean isDeviceSecure() {
+        try {
+            KeyguardManager km = (KeyguardManager) activity.getSystemService(Context.KEYGUARD_SERVICE);
+            return km != null && km.isDeviceSecure();
+        } catch (Throwable t) {
+            Diag.caught(Diag.NATIVE, t);
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public void confirmDeviceCredential() {
+        try {
+            KeyguardManager km = (KeyguardManager) activity.getSystemService(Context.KEYGUARD_SERVICE);
+            if (km == null || !km.isDeviceSecure()) return;
+            Intent i = km.createConfirmDeviceCredentialIntent(
+                "githup", "验证设备凭据后继续使用该应用");
+            if (i == null) return;
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            activity.runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { activity.startActivity(i); } catch (Throwable t) { Diag.caught(Diag.NATIVE, t); }
+                }
+            });
+        } catch (Throwable t) {
+            Diag.caught(Diag.NATIVE, t);
+        }
+    }
 }

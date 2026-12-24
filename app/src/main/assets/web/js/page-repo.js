@@ -808,6 +808,16 @@
       { icon: 'milestone', label: window.I18n.t('里程碑'), key: 'milestones' },
       { icon: 'people', label: window.I18n.t('协作者'), key: 'collaborators' },
       { icon: 'star', label: window.I18n.t('加入列表'), key: 'starlists' },
+      { icon: 'comment-discussion', label: window.I18n.t('讨论'), key: 'discussions' },
+      { icon: 'graph', label: window.I18n.t('仓库数据'), key: 'insights' },
+      { icon: 'shield', label: window.I18n.t('安全告警'), key: 'security' },
+      { icon: 'project', label: window.I18n.t('项目看板'), key: 'projects' },
+      { icon: 'search', label: window.I18n.t('代码搜索'), key: 'codesearch' },
+      { icon: 'code-square', label: 'Codespaces', key: 'codespaces' },
+      { icon: 'hubot', label: 'Copilot', key: 'copilot' },
+      { icon: 'bell', label: window.I18n.t('通知推送'), key: 'notifpush' },
+      { icon: 'shield-check', label: window.I18n.t('安全与会话'), key: 'sessions' },
+      { icon: 'gear', label: window.I18n.t('高级设置'), key: 'advanced' },
       { icon: 'gear', label: window.I18n.t("仓库设置"), key: 'settings' },
       '-',
       { icon: 'link-external', label: window.I18n.t('在浏览器打开'), key: 'web' },
@@ -5517,6 +5527,18 @@
 
       '<div class="section"></div>' +
 
+      /* ---- 高级设置（官网设置页那一截） ---- */
+      '<div class="set-group-title">高级设置</div>' +
+      '<div class="card" style="padding:14px">' +
+      '<div class="tiny muted" style="line-height:1.6">' +
+      window.I18n.t("分支保护、Webhooks、Pages、部署密钥、Actions 变量与密钥 —— 能读能改的都在里面，") +
+      window.I18n.t("只开放了只读的部分会明说并给网页端入口。</div></div>") +
+      '<button class="btn block mt12" id="s-adv">' + window.icon('gear', 14) +
+      window.I18n.t(" 打开高级设置</button>") +
+      '</div>' +
+
+      '<div class="section"></div>' +
+
       /* ---- 协作者与邀请 ---- */
       '<div class="set-group-title">协作者与邀请</div>' +
       '<div class="card" style="padding:14px">' +
@@ -5580,6 +5602,11 @@
       window.icon('link-external', 14) + window.I18n.t(" 在浏览器打开仓库设置</button></div>");
 
     // ---- 绑定 ----
+    var advBtn = UI.$('#s-adv', box);
+    if (advBtn) advBtn.onclick = function () {
+      window.Router.go('/' + repo.full_name + '/advanced');
+    };
+
     var collabBtn = UI.$('#s-collab', box);
     if (collabBtn) collabBtn.onclick = function () {
       window.Router.go('/' + repo.full_name + '/collaborators');

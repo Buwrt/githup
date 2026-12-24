@@ -73,6 +73,17 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
   指纹发新版」本就是既有能力，本轮写成 `SILENT_WHEN_CURRENT` 与
   `contentUpdate()`，并把这句话写进内容更新弹层。
   fork 作者信息（赞赏码 / QQ 群 / 开源地址）一律保留。
+- **官网功能补齐（page-extras.js）**：新增 Discussions（GraphQL 发帖/
+  回复/点赞/标答案）、Insights（流量/克隆/提交活跃/贡献者/语言/SBOM）、
+  Security（三类告警 + 标记忽略）、Projects 只读看板、仓库高级设置
+  （分支保护/Webhooks/Pages/部署密钥/Actions 变量与密钥）、仓库内代码搜索、
+  Codespaces（列表/创建/启停/删除）、PR 里直接编辑文件。
+  入口：仓库「更多」菜单、设置页「高级设置」、PR 操作菜单。
+- **设备锁**：JsBridge 用系统 KeyguardManager 确认设备凭据，
+  PIN/图案/指纹/人脸都归系统管，App 不接触生物特征。
+- **不放假按钮**：Copilot Chat、指派 Copilot、远程登出会话、秒级真推送
+  没有公开 API 或需要自建服务器，只给说明卡与网页端入口。
+  英文界面补 177 条词条。
 
 ---
 
