@@ -750,7 +750,8 @@
   P.sessions = infoPage({
     title: t('安全与会话'), sub: t('设备锁 / 会话管理'), webLabel: t('在浏览器打开会话管理'), web: function () { return 'https://github.com/settings/sessions'; },
     blocks: [
-      [t('官方 App 的指纹 / 人脸解锁'), t('现在用系统 BiometricPrompt：对话框叠在 githup 自己身上，图标是本 App，不会在最近任务里多一张「设置」卡。允许系统开放给第三方的指纹 / 人脸（BIOMETRIC_WEAK），也支持 PIN / 图案 / 密码兜底。注意：部分厂商的 2D 人脸只注册给锁屏、不给第三方 App，这时系统只会出指纹 —— 能不能用人脸由手机系统决定，不是本 App 能强开的；App 碰不到也存不了任何生物特征。')],
+      [t('官方 App 的指纹 / 人脸解锁'), t('现在用系统 BiometricPrompt：对话框叠在 githup 自己身上，图标是本 App，不会在最近任务里多一张「设置」卡。允许系统开放给第三方的指纹 / 人脸（BIOMETRIC_WEAK），也支持 PIN / 图案 / 密码兜底。App 碰不到也存不了任何生物特征。')],
+      [t('小米 / 红米 / 一加 / OPPO / 真我 / 红魔 / 魅族 的人脸怎么用'), t('这几家的 2D 人脸几乎都只注册给「系统锁屏」，不进第三方 App 的 BiometricPrompt 列表 —— 这是厂商框架策略，需要厂商签名权限或私有 SDK，App 强开不了，反射隐藏接口也做不到稳定。所以锁屏遮罩上常驻第二颗「用系统锁屏验证（人脸）」按钮：它拉起系统自己的锁屏验证界面，厂商人脸 / 指纹 / 密码在那里全部可用。代价是图标显示「设置」、最近任务多一张卡，但遮罩加切回前台复查保证绕不过去。软件会先探测本机有没有给第三方开放的生物，没有就自动落到这条通道。')],
       [t('远程登出会话'), t('GitHub 没有公开管理已登录会话的 REST 接口（那是官网设置页的内部能力），所以这里只给网页端入口，不摆点了必然 404 的假按钮。')],
       [t('本机退出登录'), t('在「我的」里切账号 / 退出，令牌存在本机 AndroidKeyStore 加密区，不会留在这台设备之外。')]
     ],
@@ -843,20 +844,40 @@
    *   · 未验证时前端盖一层全屏遮罩，验证成功由原生回调 OnDeviceUnlocked 撤；
    *   · 取消/失败遮罩不撤，点「验证」可重来。
    * ================================================================== */
+  function lockCapabilityText() {
+    var cap = '';
+    try { if (window.NativeBridge && window.NativeBridge.biometricCapability)
+      cap = window.NativeBridge.biometricCapability(); } catch (e) {}
+    if (cap === 'strong') return t('本机有可给应用使用的指纹 / 强生物识别');
+    if (cap === 'weak') return t('本机有可给应用使用的生物识别');
+    if (cap === 'none') return t('本机的指纹 / 人脸只给系统锁屏用，请点下面第二颗按钮');
+    return t('点第二颗按钮可用系统锁屏的人脸 / 指纹');
+  }
   function showLockMask() {
     if (document.getElementById('dl-mask')) return;
     var d = document.createElement('div');
     d.id = 'dl-mask';
     d.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;' +
-      'background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px');
+      'background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:24px');
     d.innerHTML = '<div style="font-size:22px;font-weight:600">' + esc(t('githup')) + '</div>' +
-      '<div class="tiny muted">' + esc(t('验证后继续使用该应用')) + '</div>' +
-      '<button class="btn primary" id="dl-retry" style="margin-top:10px">' +
-      esc(t('验证')) + '</button>';
+      '<div class="tiny muted" style="text-align:center;line-height:1.6">' + esc(t('验证后继续使用该应用')) + '</div>' +
+      '<div class="tiny muted" id="dl-cap" style="text-align:center;line-height:1.6;max-width:300px">' +
+      esc(lockCapabilityText()) + '</div>' +
+      '<button class="btn primary" id="dl-retry" style="margin-top:10px">' + esc(t('验证')) + '</button>' +
+      '<button class="btn" id="dl-system">' + esc(t('用系统锁屏验证（人脸）')) + '</button>' +
+      '<div class="tiny muted" style="text-align:center;line-height:1.6;max-width:300px;margin-top:4px">' +
+      esc(t('小米 / 红米 / 一加 / OPPO / 真我 / 红魔 / 魅族 的人脸通常只在系统锁屏里可用，点上面这颗就能用。')) +
+      '</div>';
     document.body.appendChild(d);
     var rb = document.getElementById('dl-retry');
     if (rb) rb.onclick = function () {
       try { if (window.NativeBridge && window.NativeBridge.confirmDeviceCredential) window.NativeBridge.confirmDeviceCredential(); }
+      catch (e) {}
+    };
+    var sb = document.getElementById('dl-system');
+    if (sb) sb.onclick = function () {
+      try { if (window.NativeBridge && window.NativeBridge.confirmSystemLock) window.NativeBridge.confirmSystemLock();
+            else if (window.NativeBridge && window.NativeBridge.confirmDeviceCredential) window.NativeBridge.confirmDeviceCredential(); }
       catch (e) {}
     };
   }

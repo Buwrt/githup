@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-25",
-  "size": 1388791,
-  "sha256": "55d8a106d1ca9a46ba0a45a62614ef87567f633fbc0cfe9947348b409b3557a5",
-  "src_sha256": "8b806101510d8337bc138c369e01ccc5d36d9a45f440b7b8b3c946213f438105",
-  "notes": "githup v1.2.21（同版本换包）；设备锁改用系统 BiometricPrompt：对话框叠在 githup 自己身上（图标是本 App、最近任务不再多一张「设置」卡），允许 BIOMETRIC_WEAK（含系统开放给第三方的人脸）+ 指纹 + PIN/图案/密码兜底；开关与验证状态移到原生内存，MainActivity 每次 onResume 复查、onPause 标记重验，前端盖全屏遮罩、验证成功才由原生回调撤掉，取消/失败挡住不让绕过；API 24-27 仍回退 Keyguard 系统界面。三库统一发放由 Buwrt/githup-release构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1389991,
+  "sha256": "99b58aa63372f9ed1a84146c5118c730272143dbaec529332970514304250d16",
+  "src_sha256": "d08019429bc25abccc151e59c433fb8fb344dd6bcd98c79e592836f332564d0f",
+  "notes": "githup v1.2.21（同版本换包）；国产 ROM 人脸适配：小米/红米/一加/OPPO/真我/红魔/魅族的 2D 人脸通常只注册给系统锁屏、不进第三方 BiometricPrompt，本轮新增 biometricCapability() 能力探测，没有给第三方开放的生物时自动落到「系统锁屏验证」通道；锁屏遮罩常驻第二颗「用系统锁屏验证（人脸）」按钮，厂商人脸/指纹/密码在那里全部可用。备用通道走 startActivityForResult，只有成功才撤遮罩，取消不自动换回生物框；onResume 复查、onPause 标记重验照旧，绕不过去。不引 androidx / 私有 SDK。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

@@ -8481,21 +8481,30 @@ public class JsBridge {
     }
 
 
-    /* ================= 设备锁（官网 App 的指纹 / 人脸解锁等价能力）=================
-     * 为什么不用 createConfirmDeviceCredentialIntent 了：
-     *   它启动的是「设置」里的系统 Activity —— 图标是齿轮、最近任务里多一张
-     *   「设置」白卡，用户切回 githup 那张卡就绕过了验证。而且它只认设备凭据，
-     *   第三方 App 拿不到「人脸」这类弱生物的入口。
+    /* ================= 设备锁：国产 ROM 人脸适配 =================
+     * 为什么单独做一层「系统锁屏验证」备用通道：
      *
-     * 现在：API 28+ 用系统类 android.hardware.biometrics.BiometricPrompt，
-     *   对话框叠在 githup 自己的 Activity 上 —— 图标是 githup、不新增任务卡、
-     *   能列出系统允许的 BIOMETRIC_WEAK（含部分机型的人脸）与设备凭据兜底。
-     *   不引 androidx / 第三方依赖，App 仍然碰不到任何生物数据。
-     *   API 24-27 才回退到 KeyguardManager 系统界面（老机型仍会有「设置」卡）。
+     *   小米/红米 HyperOS、一加/OPPO ColorOS、真我 realme UI、红魔 RedMagic OS、
+     *   魅族 Flyme 的 2D 人脸几乎都只注册给【系统锁屏】，不进 Android
+     *   BiometricPrompt 的 authenticator 列表。BiometricManager.canAuthenticate
+     *   (BIOMETRIC_WEAK) 在这些机型上通常回 BIOMETRIC_ERROR_NONE_ENROLLED。
+     *   这是厂商 HAL / 框架策略，需要厂商签名权限或私有 SDK，第三方 App 拿不到，
+     *   反射隐藏 API 也做不到稳定、更不该做。
      *
-     * 防绕过：开关状态、是否已验证、是否正在弹窗全记在原生内存里；
-     *   onPause 打上「下次回来要验」，onResume / onActivityResult 重新弹。
-     *   前端同时盖一层遮罩，验证成功由原生回调 OnDeviceUnlocked 才撤掉。
+     *   但这些人脸在【系统自己的锁屏界面】里全部可用。所以覆盖这七家的通用办法
+     *   不是禁用 createConfirmDeviceCredentialIntent，而是把它做成用户可选的
+     *   备用通道，同时用遮罩 + 生命周期复查堵住「多一张设置卡、切回就绕过」：
+     *
+     *     主路径 BiometricPrompt（图标是本 App、不新增任务卡、好看不绕）
+     *       └ 能力探测发现没有第三方可用生物 / 构造或认证抛异常
+     *           → 自动落到系统锁屏通道（厂商人脸在这里都能用）
+     *     遮罩上常驻「用系统锁屏验证（人脸）」按钮，随时可主动切过去
+     *
+     *   系统锁屏通道走 startActivityForResult：只有 RESULT_OK 才撤遮罩；
+     *   取消/失败遮罩不撤、不自动重弹生物识别框，由用户自己再选。
+     *   prompting 标记让「拉起锁屏造成的 onPause」不算真正离开后台。
+     *
+     * 不引 androidx / 第三方依赖，App 碰不到也存不了任何生物数据。
      */
     public static final int REQ_DEVICE_CREDENTIAL = 7311;
 
@@ -8514,6 +8523,29 @@ public class JsBridge {
         }
     }
 
+    /** 给前端显示「本机有没有给第三方 App 开放生物识别」。
+     *  返回 strong / weak / none / unknown，不泄露任何生物数据。 */
+    @JavascriptInterface
+    public String biometricCapability() {
+        if (Build.VERSION.SDK_INT < 29) return "unknown";
+        try {
+            BiometricManager bm = (BiometricManager) activity.getSystemService(BiometricManager.class);
+            if (bm == null) return "unknown";
+            int all = BiometricManager.Authenticators.BIOMETRIC_STRONG |
+                      BiometricManager.Authenticators.BIOMETRIC_WEAK;
+            int r = bm.canAuthenticate(all);
+            if (r == BiometricManager.BIOMETRIC_SUCCESS) {
+                // 再问一次 STRONG，用来提示「至少是强生物（多半是指纹）」
+                return bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                        == BiometricManager.BIOMETRIC_SUCCESS ? "strong" : "weak";
+            }
+            return "none";
+        } catch (Throwable t) {
+            Diag.caught(Diag.NATIVE, t);
+            return "unknown";
+        }
+    }
+
     /** 前端在冷启动 / 开关切换时把开关状态同步过来；开则立刻验一次。 */
     @JavascriptInterface
     public void setDeviceLock(boolean on) {
@@ -8523,9 +8555,13 @@ public class JsBridge {
         promptDeviceLock();
     }
 
-    /** 保留旧入口：遮罩上的「验证」按钮与设置页开关手动重验用。 */
+    /** 遮罩「验证」按钮：走本 App 的 BiometricPrompt（含能力探测与自动回退）。 */
     @JavascriptInterface
     public void confirmDeviceCredential() { promptDeviceLock(); }
+
+    /** 遮罩「用系统锁屏验证（人脸）」按钮：厂商 2D 人脸在这里才可用。 */
+    @JavascriptInterface
+    public void confirmSystemLock() { promptSystemLock(); }
 
     /** MainActivity.onResume 调用：开了锁且还没验过就弹。 */
     public void onDeviceLockResume() {
@@ -8537,11 +8573,11 @@ public class JsBridge {
         if (lockOn && !prompting) needsVerify = true;
     }
 
-    /** 老机型（API 24-27）系统凭据界面的结果。 */
+    /** 系统锁屏通道的结果：只有成功才撤遮罩，取消不自动换回生物识别框。 */
     public void onDeviceCredentialResult(boolean ok) {
         prompting = false;
         if (ok) { needsVerify = false; notifyUnlocked(); }
-        else if (lockOn && needsVerify) promptDeviceLock();  // 取消不解除遮罩
+        // 取消/失败：needsVerify 仍为 true，遮罩还在，用户自己再点一颗按钮
     }
 
     private void notifyUnlocked() {
@@ -8557,6 +8593,7 @@ public class JsBridge {
         } catch (Throwable t) { Diag.caught(Diag.NATIVE, t); }
     }
 
+    /** 主路径：先看有没有给第三方开放的生物，没有就直接走系统锁屏通道。 */
     private void promptDeviceLock() {
         if (prompting) return;
         prompting = true;
@@ -8566,52 +8603,79 @@ public class JsBridge {
                 // 这台设备没设锁屏，锁不住也不该把人挡在门外
                 prompting = false; needsVerify = false; notifyUnlocked(); return;
             }
-            if (Build.VERSION.SDK_INT >= 28) {
-                final Executor ex = activity.getMainExecutor();
-                BiometricPrompt.Builder b = new BiometricPrompt.Builder(activity)
-                    .setTitle("githup")
-                    .setSubtitle("验证后继续使用")
-                    .setDescription("验证设备凭据后继续使用该应用");
-                if (Build.VERSION.SDK_INT >= 30) {
-                    /* BIOMETRIC_WEAK 让系统把允许第三方使用的弱生物（部分人脸）
-                       也列出来；DEVICE_CREDENTIAL 给 PIN / 图案 / 密码兜底。 */
-                    b.setAllowedAuthenticators(
-                        BiometricManager.Authenticators.BIOMETRIC_STRONG |
-                        BiometricManager.Authenticators.BIOMETRIC_WEAK |
-                        BiometricManager.Authenticators.DEVICE_CREDENTIAL);
-                } else {
-                    b.setNegativeButton("取消", ex, new DialogInterface.OnClickListener() {
-                        @Override public void onClick(DialogInterface d, int w) {
-                            prompting = false;   // 遮罩还在，可点「验证」重来
-                        }
-                    });
-                    if (Build.VERSION.SDK_INT == 29) b.setDeviceCredentialAllowed(true);
-                }
-                b.build().authenticate(new CancellationSignal(), ex,
-                    new BiometricPrompt.AuthenticationCallback() {
-                        @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                            prompting = false; needsVerify = false; notifyUnlocked();
-                        }
-                        @Override public void onAuthenticationError(int code, CharSequence err) {
-                            prompting = false;   // 遮罩不撤，用户点「验证」可重来
-                        }
-                        @Override public void onAuthenticationFailed() {
-                            // 一次没认出来，不解锁也不撤遮罩，系统会让重试
-                        }
-                    });
+            /* 国产 ROM 常见情形：有人脸/指纹，但都不对第三方开放。
+               这时弹 BiometricPrompt 只会得到「未注册生物」错误框，
+               直接落到系统锁屏界面反而能用上厂商人脸。 */
+            String cap = biometricCapability();
+            if (Build.VERSION.SDK_INT < 28 || cap.equals("none")) {
+                prompting = false;
+                promptSystemLock();
+                return;
+            }
+            final Executor ex = activity.getMainExecutor();
+            BiometricPrompt.Builder b = new BiometricPrompt.Builder(activity)
+                .setTitle("githup")
+                .setSubtitle("验证后继续使用")
+                .setDescription("验证设备凭据后继续使用该应用");
+            if (Build.VERSION.SDK_INT >= 30) {
+                /* BIOMETRIC_WEAK 把系统允许第三方使用的弱生物（含少数机型人脸）
+                   列出来；DEVICE_CREDENTIAL 给 PIN / 图案 / 密码兜底。 */
+                b.setAllowedAuthenticators(
+                    BiometricManager.Authenticators.BIOMETRIC_STRONG |
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK |
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL);
             } else {
-                Intent i = km.createConfirmDeviceCredentialIntent(
-                    "githup", "验证设备凭据后继续使用该应用");
-                if (i == null) { prompting = false; needsVerify = false; notifyUnlocked(); return; }
-                i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                final Intent fi = i;
-                activity.runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        try { activity.startActivityForResult(fi, REQ_DEVICE_CREDENTIAL); }
-                        catch (Throwable t) { Diag.caught(Diag.NATIVE, t); prompting = false; }
+                b.setNegativeButton("取消", ex, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        prompting = false;   // 遮罩还在，可点任意一颗按钮重来
                     }
                 });
+                if (Build.VERSION.SDK_INT == 29) b.setDeviceCredentialAllowed(true);
             }
+            b.build().authenticate(new CancellationSignal(), ex,
+                new BiometricPrompt.AuthenticationCallback() {
+                    @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                        prompting = false; needsVerify = false; notifyUnlocked();
+                    }
+                    @Override public void onAuthenticationError(int code, CharSequence err) {
+                        // 部分 ROM 的 BiometricPrompt 实现有 bug；失败不硬扛，
+                        // 遮罩留着，用户点「用系统锁屏验证（人脸）」即可。
+                        prompting = false;
+                    }
+                    @Override public void onAuthenticationFailed() {
+                        // 一次没认出来，不解锁也不撤遮罩，系统会让重试
+                    }
+                });
+        } catch (Throwable t) {
+            Diag.caught(Diag.NATIVE, t);
+            prompting = false;
+            promptSystemLock();
+        }
+    }
+
+    /** 备用通道：系统锁屏验证界面。
+     *  图标会是「设置」、最近任务多一张卡，但遮罩 + onResume 复查让它绕不过去；
+     *  换来的是小米/红米/一加/OPPO/真我/红魔/魅族的人脸全都可用。 */
+    private void promptSystemLock() {
+        if (prompting) return;
+        prompting = true;
+        try {
+            KeyguardManager km = (KeyguardManager) activity.getSystemService(Context.KEYGUARD_SERVICE);
+            if (km == null || !km.isDeviceSecure()) {
+                prompting = false; needsVerify = false; notifyUnlocked(); return;
+            }
+            @SuppressWarnings("deprecation")
+            Intent i = km.createConfirmDeviceCredentialIntent(
+                "githup", "验证设备凭据后继续使用该应用");
+            if (i == null) { prompting = false; needsVerify = false; notifyUnlocked(); return; }
+            i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            final Intent fi = i;
+            activity.runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try { activity.startActivityForResult(fi, REQ_DEVICE_CREDENTIAL); }
+                    catch (Throwable t) { Diag.caught(Diag.NATIVE, t); prompting = false; }
+                }
+            });
         } catch (Throwable t) {
             Diag.caught(Diag.NATIVE, t);
             prompting = false;

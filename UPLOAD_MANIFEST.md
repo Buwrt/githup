@@ -15,45 +15,56 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`55d8a106d1ca9a46ba0a45a62614ef87567f633fbc0cfe9947348b409b3557a5`
-- APK 大小：`1388791` B
-- 源码指纹 `src_sha256`：`8b806101510d8337bc138c369e01ccc5d36d9a45f440b7b8b3c946213f438105`
+- APK SHA-256：`99b58aa63372f9ed1a84146c5118c730272143dbaec529332970514304250d16`
+- APK 大小：`1389991` B
+- 源码指纹 `src_sha256`：`d08019429bc25abccc151e59c433fb8fb344dd6bcd98c79e592836f332564d0f`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**设备锁：为什么没有人脸、图标为什么是「设置」、为什么切回来直接进**
+**让小米 / 红米 / 一加 / OPPO / 真我 / 红魔 / 魅族 都能用人脸解锁**
 
-三个现象是同一个设计的三面：上一版用的是
-`KeyguardManager.createConfirmDeviceCredentialIntent()`。
+### 先说清楚为什么不能「直接适配一加人脸」
 
-1. 它启动的是「设置」里的系统 Activity：图标是齿轮、副标题才是 githup，
-   最近任务里因此多出一张标题「设置」的白卡。
-2. 它只认设备凭据，第三方 App 拿不到 `BIOMETRIC_WEAK` 那类弱生物入口，
-   所以只有指纹/PIN，没有人脸选项。
-3. 验证只在 JS 加载时触发一次，且系统确认 Activity 是独立 task ——
-   从最近任务切回 githup 那张卡，App 已在前台、没人再验，就进去了。
+这几家的 2D 人脸几乎都只注册给【系统锁屏】，不进 Android
+`BiometricPrompt` 的 authenticator 列表。`BiometricManager.canAuthenticate
+(BIOMETRIC_WEAK)` 在这些机型上通常就是 `BIOMETRIC_ERROR_NONE_ENROLLED`。
+这是厂商 HAL / 框架策略，需要厂商签名权限或私有 SDK，第三方 App 拿不到；
+反射隐藏 API 各 ROM 路径不同、不稳，也不该做。**App 强开不了厂商人脸。**
 
-本轮改法（不引 androidx / 第三方依赖）：
+但同一张人脸在【系统自己的锁屏验证界面】里完全可用 —— 这就是覆盖七家的
+通用通道。所以本轮不是把上一轮修掉的东西改回去，而是**双通道**：
 
-- API 28+ 用系统类 `android.hardware.biometrics.BiometricPrompt`，对话框叠在
-  githup 自己的 Activity 上：图标是本 App、不新增任务卡；
-  `setAllowedAuthenticators(BIOMETRIC_STRONG | BIOMETRIC_WEAK | DEVICE_CREDENTIAL)`，
-  把系统允许第三方使用的人脸/指纹与 PIN/图案/密码兜底都列出来。
-- Manifest 补 `android.permission.USE_BIOMETRIC`（普通权限，无需动态申请）。
-- 开关、是否已验证、是否正在弹窗全放原生内存；`MainActivity.onResume` 复查、
-  `onPause` 标记重验，API 24-27 的 Keyguard 兜底在 `onActivityResult` 接结果。
-- 前端加全屏遮罩 + 「验证」按钮；只有原生认证成功回调
-  `window.OnDeviceUnlocked()` 才撤遮罩，取消/失败一直挡着。
-- 设置 → 账号与设备 → 安全与会话 →「打开 App 要先验证」开关联动同步原生。
+| 通道 | 触发 | 特点 |
+|---|---|---|
+| BiometricPrompt（主） | 遮罩「验证」 | 图标是 githup，不多任务卡，
+只用系统开放给第三方的生物 |
+| 系统锁屏验证（备） | 遮罩「用系统锁屏验证（人脸）」/ 自动回退 |
+厂商人脸/指纹/密码全可用，图标是设置、多一张卡，但遮罩堵住绕过 |
 
-**人脸的实话**：`BIOMETRIC_WEAK` 只是把系统开放给第三方的弱生物列出来。
-部分厂商（含一些红米 / 一加）的 2D 人脸只注册给锁屏、不暴露给第三方 App，
-这时系统只会出指纹 —— 能不能用人脸由手机系统决定，App 强开不了，
-也不碰、不存任何生物数据。
+### 具体改动
 
-保留：归类修正、讨论区 GraphQL 修复、MIUIX 视觉层、静默更新口径、
-应用库后台感知新版、PR 编辑文件、代码搜索、Codespaces 等全部不变。
+- `JsBridge.biometricCapability()`：探测 `BIOMETRIC_STRONG | BIOMETRIC_WEAK`，
+  返回 strong / weak / none / unknown 给前端显示，不泄露任何生物数据。
+- `promptDeviceLock()`：探测为 none、系统低于 28、或 BiometricPrompt
+  构造/认证抛异常时，**自动落到系统锁屏通道**；不再弹一个必然失败的
+  「未注册生物」框。
+- 新增 `confirmSystemLock()` 桥与 `promptSystemLock()`，走
+  `startActivityForResult`，`onActivityResult` 接结果；只有 RESULT_OK 才撤遮罩，
+  取消/失败遮罩不撤、不自动换回生物识别框，由用户自己再选。
+- 前端遮罩加第二颗按钮 + 按能力档给中文提示（none 档直接说
+  「请点下面第二颗按钮」），并列出七家品牌说明为什么。
+- 设置 → 账号与设备 → 安全与会话 增加「小米/红米/一加/OPPO/真我/红魔/魅族
+  的人脸怎么用」说明块；英文补 7 条词条。
+
+**防绕过照旧**：开关与验证状态在原生内存，`onResume` 复查、`onPause` 标记重验，
+前端全屏遮罩只有认证成功回调 `OnDeviceUnlocked()` 才撤。系统锁屏那条通道
+虽然会在最近任务里多一张卡，但切回 githup 卡仍会被遮罩挡住。
+
+不引 androidx / 第三方依赖，App 碰不到也存不了任何生物数据。
+
+保留：设备锁重做、归类修正、讨论区 GraphQL 修复、MIUIX 视觉层、
+静默更新口径、应用库后台感知新版、PR 编辑文件等全部不变。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。
