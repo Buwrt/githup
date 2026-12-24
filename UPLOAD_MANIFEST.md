@@ -15,50 +15,54 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`d2be3a7f9a033785a650a0b4bebd78d0e46d8cfbcbfc3170dc66c42946d32138`
-- APK 大小：`1411983` B
-- 源码指纹 `src_sha256`：`67def9a95d8464581d1bb3182a65cd49af4362847d0c868156def2e2a4f299b1`
+- APK SHA-256：`5f974b4188abb975511ea7f1eb9ed033b5ef4a21109eb853620bb008fd46952f`
+- APK 大小：`1414851` B
+- 源码指纹 `src_sha256`：`01c89c5a25d59b1f626843f4b58ac28e20ebf06eb5fb866f0f50ff9703d288e2`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**把 A 类模块从「打折版」升级到官网完整形态**
+**官网功能完整形态收口**：逐项核查、修虚构、补打折、删占位
 
-上一轮交付的 8 个模块大多是只读或半套：Discussions 只能发帖回复、
-Insights 只有 7 个概览数字、Security 只有一个「标记忽略」、Projects 只读、
-高级设置 5 页、PR 只能改单个文件、搜索只有关键字、Codespaces 只能列表。
-本轮按官网形态逐项补齐，并补上此前判定错误、其实有公开 API 的 Copilot 云代理。
+核查方式：对 GitHub GraphQL `Mutation` 做 introspection（286 个 mutation），
+并对照 REST 官方文档逐个端点核实，不靠猜。
 
-| 模块 | 本轮补齐 |
+### 一、修掉两处「写了但根本不存在」的接口
+
+| 原写法 | 真实情况 |
 |---|---|
-| Discussions | 编辑/删除/关闭/重开/锁定/解锁、8 种表情与增删、赞/取消赞、
-投票、楼中楼回复、评论编辑删除、标答案/取消答案、标签增删、分类/排序/状态/全文搜索 |
-| Insights | Pulse 区间、浏览/克隆/热门路径/来源站点、贡献者曲线、
-52 周提交、每周增删行、语言占比、SBOM 包列表、社区健康度 |
-| Security | 公告 GHSA/CVE/CVSS/CWE/受影响与修复版本、规则与位置、密钥状态、
-四档状态筛选、忽略原因选择、重开、安全更新 PR 入口 |
-| Projects | 从只读改为可读写：看板/表格双视图、改状态、文本/数字/日期字段、
-草稿条目与转议题、归档/移除/添加条目、新建/改名/删除项目、分页 |
-| 高级设置 | 从 5 页扩到 9 页：分支保护全开关、规则集、Webhook 增删改/ping/
-投递重投、Pages 建更删与自定义域名/HTTPS、部署密钥、Actions 密钥与变量、
-环境及环境级变量、Actions 权限与自托管 Runner、协作者 |
-| 代码搜索 | path / language / filename / extension 限定、分页、结果跳转 |
-| Codespaces | 机器规格列表、devcontainer 路径、启动/停止/删除、日志导出、密钥 |
-| PR | diff 查看、编辑/新建/删除文件、行内评论与 suggestion、审阅
-（评论/批准/请求修改）、请求审阅者、解决对话说明、合并/关闭/重开 |
-| Copilot 云代理 | suggestedActors 探测、把 Issue 指派给 Copilot
-（目标仓库/基分支/附加说明）、任务状态（公开预览 API） |
+| `lockDiscussion` / `unlockDiscussion` | 不存在；真名 `lockLockable` /
+`unlockLockable`，输入字段 `lockableId`（不是 `discussionId`） |
+| `/repos/{F}/copilot/agent-tasks` | 不存在；真端点
+`GET/POST /agents/repos/{owner}/{repo}/tasks`（公开预览） |
+| `assignees: [copilot-swe-agent]` | 官方要求 `copilot-swe-agent[bot]`，
+少了 `[bot]` 会 422 |
 
-**仍不摆假按钮**（官网有但没给第三方开放接口）：Copilot Chat 对话、
-真·服务器推送、远程登出会话、Wiki / blame / compare、Projects 拖拽自动化与工作流、
-议题置顶的写接口。这些在说明页里写清原因并给网页端入口。
+### 二、补齐打折的能力（都核实为真接口）
 
-改动集中在 `page-extras.js`（63 KB → 140 KB / 1747 行）与
-`i18n-strings.js`（补 293 条英文词条）；归类、设备锁双通道、讨论区 GraphQL
-修复、MIUIX 视觉层、静默更新口径等全部保留。
+- **Projects**：新增 `updateProjectV2ItemPosition` 拖拽排序（上移 / 下移，
+  `afterId` 省略即置顶）、`unarchiveProjectV2Item` 取消归档、
+  `updateProjectV2DraftIssue` 草稿编辑、`createProjectV2Field` /
+  `deleteProjectV2Field` 字段增删、`updateProjectV2View` 视图布局。
+  文件头原先误写「拖拽做不到」已订正；议题置顶 `pinIssue`/`unpinIssue`
+  本来就在 `issue-extras.js` 里，不再列为做不到。
+- **代码搜索**：改用 `application/vnd.github.text-match+json`，
+  结果卡片显示 `text_matches` 命中片段（官网那个代码预览就是它）。
+- **Codespaces**：新增转发端口列表与端口可见性修改。
+- **Copilot**：指派表单补模型 / 自定义代理；新增「启动任务」
+  （`POST /agents/repos/.../tasks`，可自动开 PR）、任务详情与产物 PR 跳转。
 
-断言 34 项（完整形态覆盖清单 + 十页 smoke + 关键交互）全过，
-既有 54 + 34 项回归也全过。
+### 三、官网没开放接口的，按口径不制作
+
+删除「通知推送」说明页及其设置入口 / 顶层路由，删除「远程登出会话」说明块。
+Copilot Chat 对话、真·服务器推送、Wiki/blame/compare、Projects 工作流
+（GraphQL 只有 `deleteProjectV2Workflow`，没有创建 / 更新写接口）
+仍不摆任何假按钮，只在文件头如实列明。
+
+保留：Discussions 全套、Insights、Security、高级设置、PR 完整形态、
+设备锁双通道、归类修正、讨论区 GraphQL 修复、MIUIX 视觉层等全部不变。
+
+验证：36 项静态断言 + 9 个页面 jsdom 渲染冒烟全过，`node --check` 全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

@@ -22,9 +22,13 @@
  *      审阅（批准/请求修改/评论）、解决对话、请求审阅者、合并/开关
  *   十、设备锁：BiometricPrompt + 系统锁屏备用 + 遮罩防绕过
  *
- * 仍然做不到的（官网有、但没给第三方开放接口，不摆假按钮）：
+ * 官网没给第三方开放接口的，按用户口径一律不制作（不摆说明卡、不摆假按钮）：
  *   Copilot Chat 对话、真·服务器推送、远程登出会话、Wiki/blame/compare、
- *   Projects 的拖拽自动化与工作流、议题置顶的写接口。
+ *   Projects 工作流（GraphQL 只有 deleteProjectV2Workflow，没有创建/更新写接口）。
+ * 已用 GraphQL introspection 核实存在并补齐的：Projects 拖拽排序
+ *   （updateProjectV2ItemPosition）、议题置顶（pinIssue / unpinIssue，见 issue-extras.js）。
+ * 本轮同时修掉两处虚构接口：lockDiscussion / unlockDiscussion 真名是
+ *   lockLockable / unlockLockable；Copilot 任务列表真端点是 /agents/repos/.../tasks。
  * ============================================================ */
 (function () {
   'use strict';
@@ -127,8 +131,10 @@ function confirmThen(title, msg, btn, danger, fn) {
   var DISC_DELETE = 'mutation($input:DeleteDiscussionInput!){deleteDiscussion(input:$input){discussion{number}}}';
   var DISC_CLOSE = 'mutation($input:CloseDiscussionInput!){closeDiscussion(input:$input){discussion{number}}}';
   var DISC_REOPEN = 'mutation($input:ReopenDiscussionInput!){reopenDiscussion(input:$input){discussion{number}}}';
-  var DISC_LOCK = 'mutation($input:LockDiscussionInput!){lockDiscussion(input:$input){discussion{number}}}';
-  var DISC_UNLOCK = 'mutation($input:UnlockDiscussionInput!){unlockDiscussion(input:$input){discussion{number}}}';
+  /* introspection：Mutation 里根本没有 lockDiscussion / unlockDiscussion，
+     真名是 lockLockable / unlockLockable，输入字段是 lockableId（不是 discussionId）。 */
+  var DISC_LOCK = 'mutation($input:LockLockableInput!){lockLockable(input:$input){lockedRecord{... on Discussion{id locked}}}}';
+  var DISC_UNLOCK = 'mutation($input:UnlockLockableInput!){unlockLockable(input:$input){lockedRecord{... on Discussion{id locked}}}}';
   var DISC_UPVOTE = 'mutation($input:AddUpvoteInput!){addUpvote(input:$input){subject{id}}}';
   var DISC_UNUPVOTE = 'mutation($input:RemoveUpvoteInput!){removeUpvote(input:$input){subject{id}}}';
   var DISC_REACT = 'mutation($input:AddReactionInput!){addReaction(input:$input){reaction{content}}}';
@@ -372,9 +378,9 @@ function confirmThen(title, msg, btn, danger, fn) {
             if (k === 'web') return openWeb(repoWeb(ctx, '/discussions/' + num));
             if (k === 'labels') return discLabels(ctx, d, reload);
             var Q = { close: DISC_CLOSE, reopen: DISC_REOPEN, lock: DISC_LOCK, unlock: DISC_UNLOCK, del: DISC_DELETE }[k];
-            var input = { discussionId: d.id };
-            if (k === 'lock') { input.lockReason = 'RESOLVED'; input.discussionId = d.id; }
-            if (k === 'unlock') input.discussionId = d.id;
+            var lockable = (k === 'lock' || k === 'unlock');
+            var input = lockable ? { lockableId: d.id } : { discussionId: d.id };
+            if (k === 'lock') input.lockReason = 'RESOLVED';
             if (k === 'del') input = { id: d.id };
             var act = function () { UI.loading(true); mut(Q, { input: input }).then(function () {
               UI.loading(false); ok('已更新'); if (k === 'del') { close(); onListDone && onListDone(); } else reload();
@@ -697,6 +703,14 @@ function confirmThen(title, msg, btn, danger, fn) {
   var PJ_CREATE = 'mutation($input:CreateProjectV2Input!){createProjectV2(input:$input){projectV2{id number}}}';
   var PJ_DELETE = 'mutation($input:DeleteProjectV2Input!){deleteProjectV2(input:$input){projectV2{id}}}';
   var PJ_UPDATE_PROJECT = 'mutation($input:UpdateProjectV2Input!){updateProjectV2(input:$input){projectV2{id title}}}';
+  /* introspection 核实存在：拖拽排序 / 取消归档 / 草稿编辑 / 字段增删 / 视图设置。
+     返回值一律取 clientMutationId，避免各 payload 字段名不一致导致 GraphQL 报错。 */
+  var PJ_POSITION = 'mutation($input:UpdateProjectV2ItemPositionInput!){updateProjectV2ItemPosition(input:$input){clientMutationId}}';
+  var PJ_UNARCHIVE = 'mutation($input:UnarchiveProjectV2ItemInput!){unarchiveProjectV2Item(input:$input){clientMutationId}}';
+  var PJ_DRAFT_UP = 'mutation($input:UpdateProjectV2DraftIssueInput!){updateProjectV2DraftIssue(input:$input){clientMutationId}}';
+  var PJ_FIELD_ADD = 'mutation($input:CreateProjectV2FieldInput!){createProjectV2Field(input:$input){clientMutationId}}';
+  var PJ_FIELD_DEL = 'mutation($input:DeleteProjectV2FieldInput!){deleteProjectV2Field(input:$input){clientMutationId}}';
+  var PJ_VIEW_UP = 'mutation($input:UpdateProjectV2ViewInput!){updateProjectV2View(input:$input){clientMutationId}}';
 
   P.projects = {
     title: function () { return t('项目看板'); },
@@ -736,6 +750,59 @@ function confirmThen(title, msg, btn, danger, fn) {
       return load().catch(function (e) { fail(box, e, t('看板打不开')); });
     }
   };
+
+  /* 字段管理：官网项目设置里能增删自定义字段，GraphQL 有对应 mutation。 */
+  function projectFields(ctx, pid, fields, done) {
+    UI.sheet({ title: t('字段管理'),
+      body: rows(fields, function (f) {
+        return row(esc(f.name), esc(f.dataType || ''), 'data-pf="' + esc(f.id) + '"');
+      }, t('没有自定义字段')) +
+      '<button class="btn primary block mt12" id="pf-add">+ ' + esc(t('新建文本字段')) + '</button>',
+      foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>',
+      onMount: function (el, cl) {
+        var r = document.getElementById('sheet-root');
+        r.querySelector('[data-no]').onclick = cl;
+        UI.$$('[data-pf]', el).forEach(function (b) { b.onclick = function () {
+          var fid = b.getAttribute('data-pf');
+          confirmThen('删除字段', '字段及所有条目上的取值会被删除。', '删除', true, function () {
+            return mut(PJ_FIELD_DEL, { input: { fieldId: fid } }).then(function () { ok('已删除'); cl(); done && done(); }).catch(function (e) { bad(e); });
+          });
+        }; });
+        UI.$('#pf-add', el).onclick = function () {
+          UI.sheet({ title: t('新建字段'),
+            body: '<div class="field"><label>' + esc(t('字段名')) + '</label><input class="input" id="pf-n"></div>',
+            foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('创建')) + '</button>',
+            onMount: function (e2, c2) {
+              var rr = document.getElementById('sheet-root');
+              rr.querySelector('[data-no]').onclick = c2;
+              rr.querySelector('[data-yes]').onclick = function () {
+                var name = UI.$('#pf-n', e2).value.trim(); if (!name) return UI.toast(t('请填字段名'));
+                mut(PJ_FIELD_ADD, { input: { projectId: pid, dataType: 'TEXT', name: name } })
+                  .then(function () { c2(); cl(); ok('已创建'); done && done(); }).catch(function (e) { bad(e); });
+              };
+            } });
+        };
+      } });
+  }
+  /* 视图设置：改名 / 布局（BOARD / TABLE / ROADMAP），PJ_DETAIL 已取到 view id。 */
+  function projectViews(ctx, pid, views, done) {
+    UI.sheet({ title: t('视图设置'),
+      body: rows(views, function (v) { return row(esc(v.name), esc(v.layout || ''), 'data-pv="' + esc(v.id) + '"'); }, t('没有视图')),
+      foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>',
+      onMount: function (el, cl) {
+        var r = document.getElementById('sheet-root');
+        r.querySelector('[data-no]').onclick = cl;
+        UI.$$('[data-pv]', el).forEach(function (b) { b.onclick = function () {
+          var vid = b.getAttribute('data-pv'), v = views.filter(function (x) { return x.id === vid; })[0] || {};
+          UI.choose(t('视图布局'), [
+            { key: 'BOARD', label: t('看板') }, { key: 'TABLE', label: t('表格') }, { key: 'ROADMAP', label: t('路线图') }
+          ], v.layout, function (layout) {
+            return mut(PJ_VIEW_UP, { input: { viewId: vid, layout: layout } })
+              .then(function () { cl(); ok('视图已更新'); done && done(); }).catch(function (e) { bad(e); });
+          });
+        }; });
+      } });
+  }
 
   function projectBoard(ctx, pid, onDone) {
     var S = { p: null, items: [], fields: [], view: 'board', cursor: null, more: false, statusField: null };
@@ -794,8 +861,14 @@ function confirmThen(title, msg, btn, danger, fn) {
             acts.push({ icon: 'pencil', label: t('编辑字段 · ') + f.name, key: 'fl:' + f.id + ':' + f.dataType + ':' + f.name });
           });
           acts.push({ icon: 'link-external', label: t('打开内容'), key: 'web' });
-          if (c.__typename === 'DraftIssue') acts.push({ icon: 'issue-opened', label: t('转成议题'), key: 'convert' });
-          acts.push({ icon: 'archive', label: t('归档条目'), key: 'archive' });
+          if (c.__typename === 'DraftIssue') {
+            acts.push({ icon: 'pencil', label: t('编辑草稿'), key: 'draftEdit' });
+            acts.push({ icon: 'issue-opened', label: t('转成议题'), key: 'convert' });
+          }
+          acts.push({ icon: 'chevron-right', label: t('上移'), key: 'up' });
+          acts.push({ icon: 'chevron-right', label: t('下移'), key: 'down' });
+          if (it.isArchived) acts.push({ icon: 'archive', label: t('取消归档'), key: 'unarchive' });
+          else acts.push({ icon: 'archive', label: t('归档条目'), key: 'archive' });
           acts.push({ icon: 'trash', label: t('从项目移除'), key: 'del' });
           UI.menu(t('条目操作'), acts).then(function (k) {
             if (!k) return;
@@ -806,6 +879,30 @@ function confirmThen(title, msg, btn, danger, fn) {
               }).then(function () { ok('已转换'); reload(); }).catch(function (e) { bad(e); });
             });
             if (k === 'archive') return mut(PJ_ARCHIVE, { input: { projectId: pid, itemId: it.id } }).then(function () { ok('已归档'); reload(); }).catch(function (e) { bad(e); });
+            if (k === 'unarchive') return mut(PJ_UNARCHIVE, { input: { projectId: pid, itemId: it.id } }).then(function () { ok('已取消归档'); reload(); }).catch(function (e) { bad(e); });
+            /* 拖拽排序的等价写接口：afterId 省略 = 移到最前；
+               上移放到「前前条」之后，下移放到「后一条」之后。 */
+            if (k === 'up' || k === 'down') {
+              var ids = S.items.map(function (x) { return x.id; }), at = ids.indexOf(it.id);
+              if (k === 'up' && at <= 0) return ok('已经在最前面');
+              if (k === 'down' && at >= ids.length - 1) return ok('已经在最后面');
+              var inp = { projectId: pid, itemId: it.id };
+              var afterId = k === 'up' ? (at >= 2 ? ids[at - 2] : null) : ids[at + 1];
+              if (afterId) inp.afterId = afterId;
+              return mut(PJ_POSITION, { input: inp }).then(function () { ok('顺序已更新'); reload(); }).catch(function (e) { bad(e); });
+            }
+            if (k === 'draftEdit') return UI.sheet({ title: t('编辑草稿'),
+              body: '<div class="field"><label>' + esc(t('标题')) + '</label><input class="input" id="pde-t" value="' + esc(c.title || '') + '"></div>' +
+                '<div class="field"><label>' + esc(t('正文')) + '</label><textarea class="textarea" id="pde-b"></textarea></div>',
+              foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('保存')) + '</button>',
+              onMount: function (el, cl) {
+                var r = document.getElementById('sheet-root'); UI.$('#pde-b', el).value = c.body || '';
+                r.querySelector('[data-no]').onclick = cl;
+                r.querySelector('[data-yes]').onclick = function () {
+                  mut(PJ_DRAFT_UP, { input: { draftIssueId: c.id, title: UI.$('#pde-t', el).value.trim(), body: UI.$('#pde-b', el).value } })
+                    .then(function () { cl(); ok('已保存'); reload(); }).catch(function (e) { bad(e); });
+                };
+              } });
             if (k === 'del') return confirmThen('移除条目', '从项目中移除（不会删除议题本身）。', '移除', true, function () {
               mut(PJ_DELITEM, { input: { projectId: pid, itemId: it.id } }).then(function () { ok('已移除'); reload(); }).catch(function (e) { bad(e); });
             });
@@ -881,9 +978,13 @@ function confirmThen(title, msg, btn, danger, fn) {
         };
         root.querySelector('[data-more]').onclick = function () {
           UI.menu(t('项目操作'), [{ icon: 'pencil', label: t('改名 / 改说明'), key: 'edit' },
+            { icon: 'gear', label: t('字段管理'), key: 'fields' },
+            { icon: 'gear', label: t('视图设置'), key: 'views' },
             { icon: 'link-external', label: t('在浏览器打开'), key: 'web' },
             { icon: 'trash', label: t('删除项目'), key: 'del' }]).then(function (k) {
             if (k === 'web') return openWeb((S.p && S.p.url) || repoWeb(ctx, '/projects'));
+            if (k === 'fields') return projectFields(ctx, pid, S.fields, reload);
+            if (k === 'views') return projectViews(ctx, pid, (S.p && S.p.views && S.p.views.nodes) || [], reload);
             if (k === 'del') return confirmThen('删除项目', '项目结构和视图会被删除，条目本身不会删。', '删除', true, function () {
               mut(PJ_DELETE, { input: { projectId: pid } }).then(function () { ok('已删除'); close(); onDone && onDone(); }).catch(function (e) { bad(e); });
             });
@@ -1319,11 +1420,15 @@ function confirmThen(title, msg, btn, danger, fn) {
       function search(q, pg) {
         if (!q) return; lastQ = q; page = pg || 1;
         box.innerHTML = '<div class="muted tiny">' + esc(t('搜索中…')) + '</div>';
-        return window.API.get('/search/code', { q: q, per_page: 50, page: page }).then(function (r) {
+        /* text-match 媒体类型让响应带 text_matches，官网搜索结果的代码片段就是它。 */
+        return window.API.get('/search/code', { q: q, per_page: 50, page: page },
+          { accept: 'application/vnd.github.text-match+json' }).then(function (r) {
           var items = (r.data && r.data.items) || [], total = (r.data && r.data.total_count) || 0;
           box.innerHTML = note(t('共 ') + total + t(' 条结果（代码搜索最多前 1000 条）· 第 ') + page + t(' 页')) +
             rows(items, function (x) {
-              return row(esc(x.name), esc(x.path) + ' · ' + esc((x.repository && x.repository.full_name) || F), 'data-cs="' + esc(x.path) + '"');
+              var m = (x.text_matches || []).filter(function (z) { return z.property === 'content'; })[0];
+              var frag = m ? ' · ' + esc(String(m.fragment || '').replace(/\s+/g, ' ').slice(0, 160)) : '';
+              return row(esc(x.name), esc(x.path) + ' · ' + esc((x.repository && x.repository.full_name) || F) + frag, 'data-cs="' + esc(x.path) + '"');
             }, t('没找到匹配的代码')) +
             '<div class="rowflex" style="gap:6px;margin-top:10px">' +
             (page > 1 ? '<button class="btn" id="cs-prev">' + esc(t('上一页')) + '</button>' : '') +
@@ -1379,10 +1484,32 @@ function confirmThen(title, msg, btn, danger, fn) {
             var n = b.getAttribute('data-cp'), c = list.filter(function (x) { return x.name === n; })[0] || {};
             UI.menu(t('Codespace'), [{ icon: 'play', label: t('启动'), key: 'start' }, { icon: 'square', label: t('停止'), key: 'stop' },
               { icon: 'link-external', label: t('在浏览器打开'), key: 'web' }, { icon: 'terminal', label: t('导出日志'), key: 'logs' },
+              { icon: 'plug', label: t('转发的端口'), key: 'ports' },
               { icon: 'trash', label: t('删除'), key: 'del' }]).then(function (k) {
               if (!k) return;
               if (k === 'web') return openWeb((c.web_url || 'https://github.com/codespaces'));
               if (k === 'logs') return window.API.post('/user/codespaces/' + encodeURIComponent(n) + '/exports', {}).then(function () { ok('已开始导出'); }).catch(function (e) { bad(e); });
+              if (k === 'ports') return apiGet('/user/codespaces/' + encodeURIComponent(n) + '/ports').then(function (r) {
+                var ps = r.ports || [];
+                UI.sheet({ title: t('转发的端口'),
+                  body: rows(ps, function (x) {
+                    return row(esc(String(x.port || x.number || '')), esc(x.visibility || '') + ' · ' + esc(x.label || ''), 'data-pt="' + esc(String(x.port || x.number || '')) + '"');
+                  }, t('没有转发端口')),
+                  foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>',
+                  onMount: function (el, cl) {
+                    var rr = document.getElementById('sheet-root');
+                    rr.querySelector('[data-no]').onclick = cl;
+                    UI.$$('[data-pt]', el).forEach(function (b) { b.onclick = function () {
+                      var port = +b.getAttribute('data-pt');
+                      UI.choose(t('端口可见性'), [
+                        { key: 'private', label: t('仅自己') }, { key: 'org', label: t('组织内') }, { key: 'public', label: t('公开') }
+                      ], '', function (v) {
+                        return window.API.patch('/user/codespaces/' + encodeURIComponent(n) + '/ports', { port: port, visibility: v })
+                          .then(function () { cl(); ok('可见性已更新'); load(); }).catch(function (e) { bad(e); });
+                      });
+                    }; });
+                  } });
+              }).catch(function (e) { bad(e, '端口取不到'); });
               if (k === 'del') return confirmThen('删除 Codespace', n, '删除', true, function () {
                 return call('del', '/user/codespaces/' + encodeURIComponent(n), {}, '已删除', load);
               });
@@ -1423,24 +1550,23 @@ function confirmThen(title, msg, btn, danger, fn) {
   P.copilot = {
     title: function () { return 'Copilot'; },
     render: function (ctx, host) {
-      var F = full(ctx);
-      host.innerHTML = head('Copilot', F + ' · ' + t('云代理任务 / 指派 Issue / 任务状态')) +
-        segBar('cp-seg', [{ key: 'assign', label: t('指派 Issue') }, { key: 'tasks', label: t('任务状态') }, { key: 'about', label: t('能力说明') }], 'assign') +
+      var F = full(ctx), TASKS = '/agents/repos/' + F + '/tasks';
+      host.innerHTML = head('Copilot', F + ' · ' + t('云代理任务 / 指派 Issue / 启动任务')) +
+        segBar('cp-seg', [{ key: 'assign', label: t('指派 Issue') }, { key: 'start', label: t('启动任务') }, { key: 'tasks', label: t('任务状态') }, { key: 'about', label: t('能力说明') }], 'assign') +
         '<div id="cp-box" style="margin-top:12px"></div>';
-      var box = UI.$('#cp-box', host), cur = 'assign', actor = '', repoId = '';
+      var box = UI.$('#cp-box', host), cur = 'assign', repoId = '';
       function load() {
         box.innerHTML = '<div class="muted tiny">' + esc(t('加载中…')) + '</div>';
         if (cur === 'about') {
-          box.innerHTML = '<div class="card" style="padding:14px"><b>' + esc(t('已做 / 没做的')) + '</b>' +
+          box.innerHTML = '<div class="card" style="padding:14px"><b>' + esc(t('已做的能力')) + '</b>' +
             '<div class="tiny muted" style="line-height:1.8;margin-top:8px">' +
-            esc(t('已做：探测仓库是否启用 Copilot 云代理、把 Issue 指派给 Copilot（可指定目标仓库 / 基分支 / 附加说明 / 模型）、查看任务状态。走的是 GitHub 公开预览 API，需要付费 Copilot 订阅与仓库权限。')) + '<br>' +
-            esc(t('没做：Copilot Chat 对话、解释仓库、代码补全 —— GitHub 没给第三方客户端开放这套对话接口，摆了也是假按钮。')) + '</div></div>' +
-            adWeb(box, t('在浏览器打开 Copilot'), 'https://github.com/copilot');
+            esc(t('探测仓库是否启用 Copilot 云代理；把 Issue 指派给 Copilot（可指定目标仓库 / 基分支 / 附加说明 / 模型 / 自定义代理）；直接用提示词启动云代理任务并可选自动开 PR；列出任务状态与产物 PR。走 GitHub 公开预览 API，需要付费 Copilot 订阅与仓库权限。')) + '</div></div>' +
+            adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
           bindAdWeb(box); return Promise.resolve();
         }
         return gql(CP_SUGGEST, { o: ctx.owner, r: ctx.repo }).then(function (d) {
           var rp = d.repository || {}, as = (rp.suggestedActors && rp.suggestedActors.nodes) || [];
-          repoId = rp.id || ''; actor = as.length ? as[0].id : '';
+          repoId = rp.id || '';
           if (cur === 'assign') {
             box.innerHTML = (as.length ? note(t('检测到可用的 Copilot 云代理：') + (as[0].login || '')) :
               note(t('这个仓库没检测到 Copilot 云代理（需要付费订阅、仓库已启用、组织策略允许）。指派可能失败。'))) +
@@ -1448,28 +1574,73 @@ function confirmThen(title, msg, btn, danger, fn) {
               '<div class="field"><label>' + esc(t('Issue 编号')) + '</label><input class="input" id="ca-n" placeholder="123"></div>' +
               '<div class="field"><label>' + esc(t('基分支')) + '</label><input class="input" id="ca-b" value="main"></div>' +
               '<div class="field"><label>' + esc(t('附加说明（可选）')) + '</label><textarea class="textarea" id="ca-i"></textarea></div>' +
+              '<div class="field"><label>' + esc(t('模型（可选）')) + '</label><input class="input" id="ca-m" placeholder="claude-sonnet-4.5"></div>' +
+              '<div class="field"><label>' + esc(t('自定义代理（可选）')) + '</label><input class="input" id="ca-a"></div>' +
               '<button class="btn primary block mt12" id="ca-go">' + esc(t('指派给 Copilot')) + '</button></div>' +
               adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
             bindAdWeb(box);
             UI.$('#ca-go', box).onclick = function () {
               var n = +UI.$('#ca-n', box).value.trim(); if (!n) return UI.toast(t('请填 Issue 编号'));
-              var payload = { assignees: ['copilot-swe-agent'] };
+              /* 官方 REST 文档：assignees 必须是 "copilot-swe-agent[bot]"，
+                 写成 copilot-swe-agent 会 422；agent_assignment 支持 model / custom_agent。 */
+              var payload = { assignees: ['copilot-swe-agent[bot]'] };
               var inst = UI.$('#ca-i', box).value.trim(), base = UI.$('#ca-b', box).value.trim();
-              if (inst || base || repoId) { var ag = {}; if (repoId) ag.target_repo = F; if (base) ag.base_branch = base; if (inst) ag.custom_instructions = inst; payload.agent_assignment = ag; }
+              var model = UI.$('#ca-m', box).value.trim(), custom = UI.$('#ca-a', box).value.trim();
+              var ag = {};
+              if (repoId) ag.target_repo = F;
+              if (base) ag.base_branch = base;
+              if (inst) ag.custom_instructions = inst;
+              if (model) ag.model = model;
+              if (custom) ag.custom_agent = custom;
+              if (Object.keys(ag).length) payload.agent_assignment = ag;
               UI.loading(true);
               window.API.post('/repos/' + F + '/issues/' + n + '/assignees', payload).then(function () {
                 UI.loading(false); ok('已指派，Copilot 会开一个 PR'); load();
               }).catch(function (e) { UI.loading(false); bad(e, '指派失败（检查订阅 / 权限 / 仓库是否启用）'); });
             };
+          } else if (cur === 'start') {
+            box.innerHTML = '<div class="card" style="padding:14px">' +
+              '<div class="field"><label>' + esc(t('提示词')) + '</label><textarea class="textarea" id="ct-p"></textarea></div>' +
+              '<div class="field"><label>' + esc(t('模型（可选）')) + '</label><input class="input" id="ct-m"></div>' +
+              '<div class="field"><label>' + esc(t('自定义代理（可选）')) + '</label><input class="input" id="ct-a"></div>' +
+              '<div class="field"><label>' + esc(t('基分支（可选）')) + '</label><input class="input" id="ct-b" value="main"></div>' +
+              '<button class="btn primary block mt12" id="ct-go">' + esc(t('启动任务（自动开 PR）')) + '</button></div>' +
+              note(t('仅 Copilot Business / Enterprise 订阅可用；公开预览接口，可能被组织策略挡下。'));
+            UI.$('#ct-go', box).onclick = function () {
+              var prompt = UI.$('#ct-p', box).value.trim(); if (!prompt) return UI.toast(t('请填提示词'));
+              var body = { prompt: prompt, create_pull_request: true };
+              var m = UI.$('#ct-m', box).value.trim(), a = UI.$('#ct-a', box).value.trim(), b = UI.$('#ct-b', box).value.trim();
+              if (m) body.model = m; if (a) body.custom_agent = a; if (b) body.base_ref = b;
+              UI.loading(true);
+              window.API.post(TASKS, body).then(function () { UI.loading(false); ok('任务已启动'); load(); })
+                .catch(function (e) { UI.loading(false); bad(e, '启动失败（检查订阅 / Agent tasks 权限）'); });
+            };
           } else {
-            return apiGet('/repos/' + F + '/copilot/agent-tasks', { per_page: 50 }).then(function (r) {
-              var ts = r.tasks || r.agent_tasks || r || [];
+            return apiGet(TASKS, { per_page: 50 }).then(function (r) {
+              var ts = r.tasks || [];
               box.innerHTML = rows(ts, function (x) {
-                return row(esc(x.title || x.id || t('任务')), esc(x.state || '') + ' · ' + esc(shortDate(x.created_at)) +
-                  (x.pull_request && x.pull_request.number ? ' · PR #' + esc(x.pull_request.number) : ''), 'data-ct="' + esc(x.id || '') + '"');
-              }, t('没有云代理任务（公开预览接口，部分仓库不返回数据）')) +
+                var pr = ((x.artifacts || []).filter(function (a) { return a.type === 'pull'; })[0] || {}).data || {};
+                return row(esc(x.name || x.id || t('任务')), esc(x.state || '') + ' · ' + esc(shortDate(x.created_at)) +
+                  (pr.id ? ' · PR #' + esc(pr.id) : ''), 'data-ct="' + esc(x.id || '') + '"');
+              }, t('没有云代理任务（公开预览接口，需要 Agent tasks 读权限）')) +
                 adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
               bindAdWeb(box);
+              UI.$$('[data-ct]', box).forEach(function (btn) { btn.onclick = function () {
+                var x = ts.filter(function (v) { return v.id === btn.getAttribute('data-ct'); })[0] || {};
+                API.get('/agents/repos/' + F + '/tasks/' + encodeURIComponent(x.id || '')).then(function (rr) {
+                  var d = rr.data || {};
+                  UI.sheet({ title: t('任务详情'),
+                    body: head(esc(d.name || x.name || ''), esc(d.state || x.state || '')) +
+                      note(t('会话数：') + (d.session_count || 0) + ' · ' + t('更新于') + ' ' + shortDate(d.updated_at)),
+                    foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>' +
+                      '<button class="btn primary" data-web>' + esc(t('在浏览器打开')) + '</button>',
+                    onMount: function (el, cl) {
+                      var rt = document.getElementById('sheet-root');
+                      rt.querySelector('[data-no]').onclick = cl;
+                      rt.querySelector('[data-web]').onclick = function () { cl(); openWeb(d.html_url || x.html_url || repoWeb(ctx, '/agents')); };
+                    } });
+                }).catch(function (e) { bad(e, '任务详情取不到'); });
+              }; });
             }).catch(function () {
               box.innerHTML = note(t('任务状态接口是公开预览，当前令牌 / 仓库取不到；可在网页端 Agents 页查看。')) +
                 adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
@@ -1642,17 +1813,16 @@ function confirmThen(title, msg, btn, danger, fn) {
           return '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:600">' + esc(b[0]) + '</div>' +
             '<div class="tiny muted" style="margin-top:6px;line-height:1.7">' + esc(b[1]) + '</div></div>';
         }).join('') + '<div id="if-foot"></div>' +
-        '<div class="card" style="margin-top:12px"><button class="btn block" id="if-web">' + window.icon('link-external', 14) + ' ' + esc(cfg.webLabel) + '</button></div>';
-      UI.$('#if-web', host).onclick = function () { openWeb(cfg.web(ctx)); };
+        (cfg.web ? '<div class="card" style="margin-top:12px"><button class="btn block" id="if-web">' + window.icon('link-external', 14) + ' ' + esc(cfg.webLabel) + '</button></div>' : '');
+      if (cfg.web) UI.$('#if-web', host).onclick = function () { openWeb(cfg.web(ctx)); };
       if (cfg.mount) cfg.mount(ctx, host);
     } };
   }
   P.sessions = infoPage({
-    title: t('安全与会话'), sub: t('设备锁 / 会话管理'), webLabel: t('在浏览器打开会话管理'), web: function () { return 'https://github.com/settings/sessions'; },
+    title: t('安全与会话'), sub: t('设备锁'),
     blocks: [
       [t('官方 App 的指纹 / 人脸解锁'), t('现在用系统 BiometricPrompt：对话框叠在 githup 自己身上，图标是本 App，不会在最近任务里多一张「设置」卡。允许系统开放给第三方的指纹 / 人脸（BIOMETRIC_WEAK），也支持 PIN / 图案 / 密码兜底。App 碰不到也存不了任何生物特征。')],
       [t('小米 / 红米 / 一加 / OPPO / 真我 / 红魔 / 魅族 的人脸怎么用'), t('这几家的 2D 人脸几乎都只注册给「系统锁屏」，不进第三方 App 的 BiometricPrompt 列表 —— 这是厂商框架策略，需要厂商签名权限或私有 SDK，App 强开不了，反射隐藏接口也做不到稳定。所以锁屏遮罩上常驻第二颗「用系统锁屏验证（人脸）」按钮：它拉起系统自己的锁屏验证界面，厂商人脸 / 指纹 / 密码在那里全部可用。代价是图标显示「设置」、最近任务多一张卡，但遮罩加切回前台复查保证绕不过去。软件会先探测本机有没有给第三方开放的生物，没有就自动落到这条通道。')],
-      [t('远程登出会话'), t('GitHub 没有公开管理已登录会话的 REST 接口（那是官网设置页的内部能力），所以这里只给网页端入口，不摆点了必然 404 的假按钮。')],
       [t('本机退出登录'), t('在「我的」里切账号 / 退出，令牌存在本机 AndroidKeyStore 加密区，不会留在这台设备之外。')]
     ],
     mount: function (ctx, host) {
@@ -1672,14 +1842,6 @@ function confirmThen(title, msg, btn, danger, fn) {
         window.Router.reload();
       };
     }
-  });
-  P.notifpush = infoPage({
-    title: t('通知推送'), sub: t('有人 @ 你时怎么知道'), webLabel: t('在浏览器打开通知设置'), web: function () { return 'https://github.com/settings/notifications'; },
-    blocks: [
-      [t('官方 App 的真推送'), t('官方 App 靠 GitHub 自己的服务器 + 系统推送通道把消息推到手机。GitHub 不向第三方客户端推事件，Webhook 也要你有自己的服务器 —— 而你要求这套软件不能增添任何服务器，所以做不了"秒级真推送"。')],
-      [t('你软件现在怎么做的'), t('已有的 15 分钟后台链：开机 / 覆盖安装 / 回前台自动续上，问一次 /notifications，发现新通知就写角标并发系统通知；应用库那边还带 ETag 条件请求，304 不耗配额。灭屏、锁屏时也会跑，只是 Doze 和部分 ROM 可能推迟。')],
-      [t('想更及时'), t('给 App 通知权限、别把它加进省电白名单的反面（别冻结它），回前台会立刻补一次。要真·秒级就得自建服务器，跟"不加服务器"冲突。')]
-    ]
   });
   /* ==================================================================
    * 十、设备锁（指纹 / 人脸 / 设备凭据 + 防绕过遮罩）

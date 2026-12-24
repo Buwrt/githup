@@ -1556,7 +1556,6 @@ var ed = UI.$('#edit', host);
         '<div class="set-group-title">' + window.I18n.t('账号与设备') + '</div>' +
         '<div class="set-group">' +
         setItem('hubot', 'Copilot', '', 'copilot') +
-        setItem('bell', window.I18n.t('通知推送'), '', 'notifpush') +
         setItem('shield-check', window.I18n.t('安全与会话'), '', 'sessions') +
         setItem('code-square', 'Codespaces', '', 'codespaces') +
         '</div>' +
@@ -1632,7 +1631,7 @@ var ed = UI.$('#edit', host);
           if (k === 'quota') return quota(host);
           if (k === 'totp') return window.Router.go('/totp');
           /* 账号级页面走顶层路由，不带 owner/repo */
-          if (k === 'copilot' || k === 'notifpush' || k === 'sessions' || k === 'codespaces') return window.Router.go('/' + k);
+          if (k === 'copilot' || k === 'sessions' || k === 'codespaces') return window.Router.go('/' + k);
           if (k === 'cache') {
             window.API.clearCache(); window.App.clearPageCache();
             try { if (window.NativeBridge && NativeBridge.clearCache) NativeBridge.clearCache(); } catch (e) {

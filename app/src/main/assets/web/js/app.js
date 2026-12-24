@@ -5,7 +5,7 @@
   'use strict';
   var U = window.Util, UI = window.UI, P = window.Pages;
 
-  var RESERVED = ['login', 'notifications', 'explore', 'search', 'settings', 'downloads', 'gists', 'gist', 'issues', 'pulls', 'orgs', 'topics', 'apps', 'sponsors', 'collections', 'trending', 'events', 'marketplace', 'about', 'profile', 'totp', 'library', 'stats', 'copilot', 'notifpush', 'sessions', 'codespaces'];
+  var RESERVED = ['login', 'notifications', 'explore', 'search', 'settings', 'downloads', 'gists', 'gist', 'issues', 'pulls', 'orgs', 'topics', 'apps', 'sponsors', 'collections', 'trending', 'events', 'marketplace', 'about', 'profile', 'totp', 'library', 'stats', 'copilot', 'sessions', 'codespaces'];
 
   /* 右上角「下载管理」入口的当前按钮实例（角标刷新用；不在该页时为 null） */
   var dlBtn = null;
@@ -1093,7 +1093,6 @@
       case 'pulls': return { name: 'pullsMine', ctx: { query: query } };
       /* 账号级页面：跟着登录账号走，不属于任何仓库，入口在「我的 → 设置」 */
       case 'copilot': return { name: 'copilot', ctx: { query: query } };
-      case 'notifpush': return { name: 'notifpush', ctx: { query: query } };
       case 'sessions': return { name: 'sessions', ctx: { query: query } };
       case 'codespaces': return { name: 'codespaces', ctx: { query: query } };
     }

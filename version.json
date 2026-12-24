@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-25",
-  "size": 1411983,
-  "sha256": "d2be3a7f9a033785a650a0b4bebd78d0e46d8cfbcbfc3170dc66c42946d32138",
-  "src_sha256": "67def9a95d8464581d1bb3182a65cd49af4362847d0c868156def2e2a4f299b1",
-  "notes": "githup v1.2.21（同版本换包）；官网功能完整形态补齐：Discussions 补编辑/删除/开关/锁定/8种表情/赞/投票/楼中楼/评论编辑删除/取消答案/标签/搜索/排序/状态；Insights 补 Pulse/热门路径/来源站点/贡献者曲线/代码频率/SBOM包列表/社区健康度；Security 补公告CVSS受影响版本/规则位置/密钥状态/状态筛选/忽略原因/重开/修复入口；Projects 从只读升级为可读写（看板/表格/改状态/草稿/转换/归档/删除/新建项目/字段编辑/分页）；高级设置扩到9页（分支保护全开关/规则集/Webhook投递与重投/Pages域名HTTPS/环境/Actions权限Runner/协作者）；代码搜索补高级限定与分页；Codespaces 补机器规格/日志/密钥/devcontainer；PR 补diff/新建删除文件/行内评论suggestion/审阅/请求审阅/合并开关；新增 Copilot 云代理指派 Issue 与任务状态（公开预览 API）。仍无公开接口的 Copilot Chat / 真推送 / 远程登出会话只给说明卡。英文补293条词条。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1414851,
+  "sha256": "5f974b4188abb975511ea7f1eb9ed033b5ef4a21109eb853620bb008fd46952f",
+  "src_sha256": "01c89c5a25d59b1f626843f4b58ac28e20ebf06eb5fb866f0f50ff9703d288e2",
+  "notes": "githup v1.2.21（同版本换包）；官网功能完整形态收口：用 GraphQL introspection 逐条核实，修掉两处虚构接口（讨论锁定真名 lockLockable/unlockLockable、Copilot 任务真端点 /agents/repos/.../tasks），修正 Copilot assignee 为官方要求的 copilot-swe-agent[bot]；补齐 Projects 拖拽排序/取消归档/草稿编辑/字段增删/视图设置、代码搜索 text-match 命中预览、Codespaces 端口与可见性、Copilot 启动任务/模型/自定义代理/任务详情；官网没开放接口的 Copilot Chat、真推送、远程登出会话按口径不制作，删掉通知推送说明页与设置入口。三库统一发放由 Buwrt/githup-release构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

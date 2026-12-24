@@ -111,6 +111,16 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
   Codespaces 机器/日志/密钥、PR diff/审阅/建议修改/合并、
   Copilot 云代理指派 Issue（公开预览 API）。英文补 293 条词条。
   Copilot Chat / 真推送 / 远程登出会话仍无公开接口，只给说明卡。
+- **官网功能完整形态收口**：用 GraphQL introspection 逐条核实，
+  修掉两处虚构接口（`lockDiscussion`/`unlockDiscussion` 真名为
+  `lockLockable`/`unlockLockable`；Copilot 任务真端点是
+  `/agents/repos/{owner}/{repo}/tasks`），并把 assignee 改成官方要求的
+  `copilot-swe-agent[bot]`。
+- **补齐打折能力**：Projects 拖拽排序（`updateProjectV2ItemPosition`）、
+  取消归档、草稿编辑、字段增删、视图布局；代码搜索 text-match 命中预览；
+  Codespaces 端口列表与可见性；Copilot 启动任务 / 模型 / 自定义代理 / 任务详情。
+- **无接口的不制作**：删掉「通知推送」说明页、设置入口与「远程登出会话」
+  说明块；Copilot Chat、真·服务器推送、Wiki/blame/compare 仍只在文件头如实列明。
 
 ---
 
