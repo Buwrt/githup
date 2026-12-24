@@ -7,7 +7,7 @@
 
 | 类别 | 位置 | 状态 |
 |---|---|---|
-| 源码 | `app/src/main/`、`tools/`、`apk/`、工作流等（仓库共 221 个文件） | ✅ 已上传 |
+| 源码 | `app/src/main/`、`tools/`、`apk/`、工作流等（仓库共 222 个文件） | ✅ 已上传 |
 | 本版 APK | `apk/githup-v1.2.21.apk`（本体，1.3MB）+ `apk/githup-v1.2.21.apk.sha256` | ✅ 已上传（三库同一枚包） |
 | 校验清单 | `apk/githup-v1.2.21.apk.sha256`、`version.json` | ✅ 已上传 |
 | Release 附件 | Releases → `v1.2.21` | ✅ 已上传 |
