@@ -1,13 +1,13 @@
 # 源码与 APK 上传清单 · Buwrt/githup
 
 > 本文件由同步流程写入，用于直接核对「源码和 APK 到底传没传」。
-> 同步时间：2026-12-20（北京时间）
+> 同步时间：2026-12-25（北京时间）
 
 ## 这个库里有什么
 
 | 类别 | 位置 | 状态 |
 |---|---|---|
-| 源码 | `app/src/main/`、`tools/`、`apk/`、工作流等（仓库共 220 个文件） | ✅ 已上传 |
+| 源码 | `app/src/main/`、`tools/`、`apk/`、工作流等（仓库共 221 个文件） | ✅ 已上传 |
 | 本版 APK | `apk/githup-v1.2.21.apk`（本体，1.3MB）+ `apk/githup-v1.2.21.apk.sha256` | ✅ 已上传（三库同一枚包） |
 | 校验清单 | `apk/githup-v1.2.21.apk.sha256`、`version.json` | ✅ 已上传 |
 | Release 附件 | Releases → `v1.2.21` | ✅ 已上传 |
@@ -15,43 +15,38 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`6239ec7ca542fd8172a83ab6be949145612a62ae3f01ecff910e9f45844d79e7`
-- APK 大小：`1351739` B
-- 源码指纹 `src_sha256`：`8da97d502422aead4ee1446805a7389128371ee9a745bd2d6ed4a65be486e58f`
+- APK SHA-256：`526bc5e95fdc96fd3424553cc2a5246ae0a107da48cf67453d175e0e7dcde603`
+- APK 大小：`1354015` B
+- 源码指纹 `src_sha256`：`a32b6a7d6ae38ac12d5646834e99ff338e7ace270a5339550ac7cffe9344cb2a`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**应用库不用点「检查更新」也能先知道新版**：把 Release 窗口检测挂到
-`NotifWatchReceiver` 已有的 15 分钟后台轮询链上，不改 Manifest、不新增权限。
-新增 `app/src/main/java/com/hubmobile/app/ReleaseWatch.java`，改
-`NotifWatchReceiver.java` / `app.js` / `page-user.js` / `page-library.js`。
+**修复「创建失败：Issues has been disabled in this repository.」**
 
-原状：静默检查被 LibBadge.refresh(6h) 节流，且只在 WebView 活着
-（App 前台）由 30 分钟 setInterval 触发；后台那条 15 分钟链只问
-/notifications。灭屏、锁屏、App 没打开时一轮都不会跑 → 必须自己点。
+根因：GitHub 的 Issues 开关是仓库级的 `has_issues` 字段，关掉后
+`POST /repos/{o}/{r}/issues` 返回 410；而旧版没有前置判断，
+照常渲染议题 tab、新建 FAB 与编辑弹层，让用户填完标题正文才被一句
+英文原始错误打回，且不知道怎么办。源码设置页本来就写着
+「议题开关 GitHub 未开放 REST API，需要前往网页端设置」——
+客户端**无法代替用户开启 Issues**，所以修复方向是「别白写 + 给出口」。
 
-叠加内容：
-1. checkOnce 的 finally 里顺带跑 ReleaseWatch.check()，通知链路中途
-   return 也不会跳过；独立吞异常，不影响原轮询与链式调度。
-2. 每个 owner/repo 一次 `/releases?per_page=10`，带 If-None-Match；
-   304 不耗 GitHub 配额，所以 15 分钟一轮几乎零成本。
-3. 与前端同口径的窗口裁决：预发布双重判定、窗口内回退找 APK、
-   tag/构建号/versionCode/published_at/releaseId/assetId/digest/skipped 多信号。
-4. 发现新包 → lib.setLatest 写台账 has_update → 角标；并发系统通知
-   （专用 channel githup_release_updates），点通知用 route extra 直达 /library。
-5. 前台：LibBadge 节流 6 小时 → 15 分钟，角标 5 分钟刷一次本地台账，
-   visibilitychange 回前台立即刷新（后台已写台账则秒显）。
+只动 `app/src/main/assets/web/js/page-repo.js` 与
+`app/src/main/assets/web/js/i18n-strings.js`（补 7 条英文词条）。
 
-不取消：台账、`/releases/latest`、存储匹配优先、「检查更新 / 检查全部」菜单、
-`libUpdateCount` 角标、GitHub 通知后台轮询与链式调度全部保留。
+叠加的四层（都不取消原有能力）：
+1. `has_issues === false` 时 tab 栏不渲染「议题」（`TAB_KEYS` 不动，
+   路由校验照旧；字段缺失按开启处理，零回归）。
+2. Issues tab 的 FAB 隐藏；从 URL 直接进来则出说明卡 +
+   「在浏览器打开设置」，不再发注定 410 的列表请求。
+3. `newIssue()` 入口前置拦截：中文说明 + 去网页端设置，不打开编辑弹层。
+4. 提交 catch 识别 410 或 GitHub 两种禁用文案：中文可行动提示、
+   在表单顶部插提示条（不叠弹层），已写标题和正文原样保留。
 
-边界：GitHub 不向客户端推送 Release 事件（Webhook 需自建服务器），
-所以是 15 分钟级准实时 + 系统通知，Doze / 部分 ROM 可能推迟。
-
-保留上一轮的「应用库叠加 Release 窗口」「设备码登录做完整」
-「加速9 换源 github.akams.cn」「错误日志一天只留一份」
-与 Sync fork 状态条自动消失。
+保留：议题开启时 tab / FAB / 编辑弹层 / 提交 / 成功跳转全部不变；
+普通错误（404/422 等）仍按原口径显示；应用库后台感知新版、
+Release 窗口、设备码登录做完整、加速9 换源、错误日志一天一份、
+Sync fork 状态条自动消失均保留。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

@@ -2,10 +2,10 @@
   "version": "1.2.21",
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
-  "published": "2026-12-20",
-  "size": 1351739,
-  "sha256": "6239ec7ca542fd8172a83ab6be949145612a62ae3f01ecff910e9f45844d79e7",
-  "src_sha256": "8da97d502422aead4ee1446805a7389128371ee9a745bd2d6ed4a65be486e58f",
-  "notes": "githup v1.2.21（同版本换包）；应用库不用点「检查更新」也能先知道新版：把 Release 窗口检测挂到 NotifWatchReceiver 已有的 15 分钟后台轮询链（setAndAllowWhileIdle + goAsync + WakeLock + 开机/覆盖安装/回前台续链）上，每个 owner/repo 带 ETag 的 If-None-Match 条件请求，304 不耗配额；发现新包即写回台账 has_update 并发系统通知，点通知直达应用库。前台角标节流从 6 小时降到 15 分钟、5 分钟刷一次本地台账、回前台立即刷新。原有台账、/releases/latest、存储匹配优先、检查更新菜单、角标机制全部保留。设备码登录做完整、加速9 换源、错误日志一天一份、Sync fork 状态条自动消失均保留；三库统一发放 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "published": "2026-12-25",
+  "size": 1354015,
+  "sha256": "526bc5e95fdc96fd3424553cc2a5246ae0a107da48cf67453d175e0e7dcde603",
+  "src_sha256": "a32b6a7d6ae38ac12d5646834e99ff338e7ace270a5339550ac7cffe9344cb2a",
+  "notes": "githup v1.2.21（同版本换包）；修复「Issues has been disabled in this repository.」：按官网口径，has_issues=false 的仓库不再渲染议题 tab、隐藏新建 FAB、列表页出说明卡，新建议题入口前置给中文提示与「在浏览器打开设置」；服务端 410 兜底改成可行动的中文提示并保留已写内容；英文界面补 7 条词条。GitHub 未提供开启 Issues 的 REST 接口，客户端只能引导到网页端设置，不能代替用户开启。应用库后台感知新版、Release 窗口、设备码登录做完整、加速9 换源、错误日志一天一份、Sync fork 状态条自动消失均保留；三库统一发放 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

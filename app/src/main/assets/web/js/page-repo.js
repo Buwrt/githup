@@ -202,6 +202,82 @@
 
   /** 真实议题数。还没数出 PR 数（null）时先不给数，
       免得先显示一个偏大的、过一会儿又跳小。 */
+  /* ══════════════ 议题功能被仓库关闭（has_issues=false）══════════════
+   *
+   * GitHub 的 Issues 开关是仓库级的，REST **没有开启它的接口**
+   * —— 设置页那句「议题 / Projects / Wiki / Discussions 的开关，GitHub
+   * 未开放 REST API，需要前往网页端设置」就是据此写的。
+   *
+   * 关闭时 POST /repos/{o}/{r}/issues 返回 410，message 为
+   * "Issues has been disabled in this repository."。旧行为让用户把
+   * 标题正文全填完、提交时才弹一句英文原始错误 —— 白写一大段，
+   * 而且不知道该怎么办。
+   *
+   * 官网口径：关了 Issues 就不摆这一栏、不给 New issue 按钮。
+   * 这里做四层叠加（都不取消原有能力）：
+   *   1) tab 栏不渲染「议题」
+   *   2) Issues tab 的 FAB 隐藏
+   *   3) 新建议题入口/兜底路径前置拦截，给「去网页端设置」出口
+   *   4) 万一服务端仍返回 410，弹中文可行动提示并保留已写内容
+   *
+   * 严格用 === false 判断：缓存/搜索结果里没有这个字段时按「开启」处理，
+   * 不改变任何旧行为。
+   */
+  function issuesDisabled(repo) {
+    return !!(repo && repo.has_issues === false);
+  }
+
+  /** 服务端关议题的响应：410 或 message 命中 GitHub 的两种文案 */
+  function issuesDisabledError(e) {
+    var m = String((e && e.message) || '');
+    return (e && e.status === 410) ||
+      /Issues (has been|are) disabled|issues are disabled|Issues are disabled for this repo/i.test(m);
+  }
+
+  /** 网页端仓库设置（有权限时才是真「设置」页，无权限会自动落到仓库页） */
+  function openRepoSettings(repo) {
+    var url = (repo && repo.html_url ? repo.html_url : 'https://github.com/') + '/settings';
+    try {
+      if (window.NativeBridge && window.NativeBridge.openExternal) {
+        window.NativeBridge.openExternal(url); return;
+      }
+    } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
+    try { window.open(url, '_blank'); } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
+  }
+
+  /** 前置拦截：不打开编辑弹层，直接给一个去设置的出口 */
+  function tellIssuesDisabled(repo) {
+    UI.confirm(window.I18n.t('议题功能已关闭'),
+      window.I18n.t('这个仓库关闭了议题功能，无法创建议题。') +
+      window.I18n.t('需要到网页端仓库设置里开启 Issues 后才能提交。'),
+      window.I18n.t('在浏览器打开设置')).then(function (yes) {
+        if (yes) openRepoSettings(repo);
+      });
+  }
+
+  /** 提交后才发现被关：在表单顶部插提示条，不叠弹层、不清空已写内容 */
+  function showIssuesDisabledHint(repo) {
+    var host = document.querySelector('#sheet-root .sheet-body');
+    if (!host || host.querySelector('#iss-off')) return;
+    var el = document.createElement('div');
+    el.id = 'iss-off';
+    el.className = 'card';
+    el.setAttribute('style', 'padding:12px;margin:0 0 12px;border-color:var(--danger)');
+    el.innerHTML = '<div style="font-weight:600;margin-bottom:6px">' +
+      U.esc(window.I18n.t('议题功能已关闭')) + '</div>' +
+      '<div class="tiny muted" style="line-height:1.6">' +
+      U.esc(window.I18n.t('服务端拒绝了创建：这个仓库关闭了议题功能。刚写的标题和正文还在这里，不会丢。')) +
+      '</div>' +
+      '<button class="btn block mt12" id="iss-off-open">' +
+      window.icon('link-external', 14) +
+      U.esc(window.I18n.t('在浏览器打开设置')) + '</button>';
+    host.insertBefore(el, host.firstChild);
+    var b = el.querySelector('#iss-off-open');
+    if (b) b.onclick = function () { openRepoSettings(repo); };
+  }
+
   function issueCount(repo) {
     var total = repo.open_issues_count || 0;
     if (!total) return 0;
@@ -312,7 +388,11 @@
       '<button class="btn" id="btn-fork">' + window.icon('repo-forked', 15) + 'Fork</button>' +
       '</div>' +
       '</div>' +
-      '<div class="tabs" id="rtabs">' + TABS.map(function (t) {
+      '<div class="tabs" id="rtabs">' + TABS.filter(function (t) {
+        /* 官网口径：仓库关了 Issues 就不摆这一栏，也不摆它的计数。
+           TAB_KEYS 不动 —— 路由校验照旧，从 URL 直接进来仍有兜底页面。 */
+        return t.key !== 'issues' || !issuesDisabled(repo);
+      }).map(function (t) {
         var cnt = '';
         /* 议题：open_issues_count 里混着 PR，减掉才是真的；
            拉取请求：以前这一栏一个数都没有，现在补上数出来的 PR 数。 */
@@ -747,6 +827,7 @@
   function setupFab(tab, repo, ctx) {
     var fab = document.getElementById('fab');
     if (tab === 'issues') {
+      if (issuesDisabled(repo)) { fab.hidden = true; fab.onclick = null; return; }
       fab.hidden = false; fab.innerHTML = window.icon('plus', 24);
       fab.onclick = function () { newIssue(repo); };
     } else if (tab === 'releases') {
@@ -2212,6 +2293,22 @@
   }
 
   function tabIssues(repo, ctx, box) {
+    /* 关了议题就别发注定 410 的列表请求 —— 给一张说明卡 + 去设置的出口 */
+    if (issuesDisabled(repo)) {
+      box.innerHTML = '<div class="card" style="padding:16px;margin:12px">' +
+        '<div style="display:flex;align-items:center;gap:10px">' +
+        window.icon('issue-opened', 22) +
+        '<b>' + U.esc(window.I18n.t('议题功能已关闭')) + '</b></div>' +
+        '<div class="tiny muted" style="line-height:1.7;margin-top:10px">' +
+        U.esc(window.I18n.t('这个仓库关闭了议题功能，无法查看或创建议题。')) +
+        U.esc(window.I18n.t('需要到网页端仓库设置里开启 Issues。')) + '</div>' +
+        '<button class="btn block mt12" id="itab-settings">' +
+        window.icon('link-external', 14) +
+        U.esc(window.I18n.t('在浏览器打开设置')) + '</button></div>';
+      var b = box.querySelector('#itab-settings');
+      if (b) b.onclick = function () { openRepoSettings(repo); };
+      return;
+    }
     box.innerHTML = listFilterBar(repo, ctx, false, box) + '<div id="ilist"></div>';
     bindFilters(repo, ctx, false, box);
     issueListWithPaging(repo, ctx, box, 'ilist', false);
@@ -5761,6 +5858,8 @@
 
   /* ============ 新建议题 ============ */
   function newIssue(repo) {
+    /* 前置拦截：别让用户填完一大段才被一句英文 410 打回 */
+    if (issuesDisabled(repo)) { tellIssuesDisabled(repo); return; }
     if (!window.Session.isLogin) return UI.toast(window.I18n.t('请先登录'));
     var labels = [];
     var body =
@@ -6010,7 +6109,16 @@
             window.Router.go(num
               ? '/' + repo.full_name + '/issues/' + num
               : '/' + repo.full_name + '/issues');
-          }).catch(function (e) { UI.loading(false); UI.toast(window.I18n.t('创建失败：') + e.message); });
+          }).catch(function (e) {
+            UI.loading(false);
+            if (issuesDisabledError(e)) {
+              /* 不 closeSheet：已写的标题和正文留着，给一个去设置的出口 */
+              showIssuesDisabledHint(repo);
+              UI.toast(window.I18n.t('这个仓库关闭了议题功能，无法创建议题。'));
+              return;
+            }
+            UI.toast(window.I18n.t('创建失败：') + e.message);
+          });
         };
         root.querySelector('[data-no]').onclick = function () { UI.closeSheet(); };
         fitRaf();               // 首帧就按视口撑开，别等用户先点一下

@@ -1788,6 +1788,13 @@
     "需要你自己的 OAuth App Client ID（OAuth Apps → 勾选 Enable Device Flow）。授权后应用会自动换取访问令牌。": "You need your own OAuth App Client ID (OAuth Apps → enable Device Flow). The app exchanges the token automatically after authorization.",
     "开始授权": "Start authorization",
     "正在换取访问令牌…": "Exchanging for access token…",
+    "议题功能已关闭": "Issues are disabled",
+    "这个仓库关闭了议题功能，无法创建议题。": "This repository has Issues disabled; you can't create an issue.",
+    "需要到网页端仓库设置里开启 Issues 后才能提交。": "Enable Issues in the repository settings on the web before submitting.",
+    "在浏览器打开设置": "Open settings in browser",
+    "服务端拒绝了创建：这个仓库关闭了议题功能。刚写的标题和正文还在这里，不会丢。": "The server rejected creation because Issues are disabled here. Your title and body are still here.",
+    "这个仓库关闭了议题功能，无法查看或创建议题。": "This repository has Issues disabled; you can't view or create issues.",
+    "需要到网页端仓库设置里开启 Issues。": "Enable Issues in the repository settings on the web.",
     "译": "Translated"
   };
   window.I18N_STRINGS = S;
