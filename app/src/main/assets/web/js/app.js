@@ -595,7 +595,9 @@
       if (t === 'auto') t = App.systemIsDark() ? 'dark' : 'light';
       document.documentElement.setAttribute('data-theme', t);
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', t === 'dark' ? '#010409' : '#ffffff');
+      /* MIUIX 画布色：浅 #f5f5f5 / 深 #000，与 CSS --canvas 一致。
+         （状态栏本身是透明的，这个值只影响任务快照与 WebView 的主题底色。） */
+      if (meta) meta.setAttribute('content', t === 'dark' ? '#000000' : '#f5f5f5');
       /* color-scheme 交给实际主题，不再写死 "light dark"。
          写死时浏览器会认为「页面自己做深浅色」，于是滚动条、输入框这类
          原生控件按**系统**着色，而系统可能是浅色、页面却是深色，两者就错位。
@@ -621,6 +623,21 @@
         }
       } catch (e) {
     try{window.__diagJs&&window.__diagJs("app.js",e)}catch(__diagIgnored){}}
+      /* MIUIX 外观三件套（强调色 / 圆角 / 动效）跟着主题一起落属性：
+         启动、切深浅色、系统深色变化，三条路都会走到 applyTheme，自然也走到这里。 */
+      App.applyAppearance();
+    },
+
+    /**
+     * MIUIX 外观设置：把 Store 里的强调色 / 圆角 / 动效写成 <html> 上的属性，
+     * 由 miuix.css 按属性挑令牌。设置页「外观」面板改完会立刻调它，不用刷新页面。
+     */
+    applyAppearance: function () {
+      var s = window.Store.load();
+      var r = document.documentElement;
+      r.setAttribute('data-accent', s.accent || 'blue');
+      r.setAttribute('data-radius', s.radius || 'm');
+      r.setAttribute('data-motion', s.motion === 'off' ? 'off' : 'on');
     },
 
     /**

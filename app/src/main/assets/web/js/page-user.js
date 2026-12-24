@@ -1474,19 +1474,12 @@ var ed = UI.$('#edit', host);
       P.settings.title = L('settings.title');
       var s = window.Store.settings || window.Store.load();
       var ver = 'v' + appVer();
-      var themeText = { auto: L('settings.appearance.auto'), light: L('settings.appearance.light'), dark: L('settings.appearance.dark') }[s.theme];
+      /* 「外观」把原来平铺在这儿的三行（主题外观 / iOS风格 / 代码字号）收进
+         一个面板，腾出来的位置放 MIUIX 该有的几项：强调色、圆角、动效。
+         点开是底部弹层，改完立刻生效，行尾那串摘要当场刷新，不用整页重载。 */
       host.innerHTML =
         '<div class="set-group">' +
-        setItem('paintbrush', L('settings.appearance'), themeText, 'theme') +
-        /*
-          「iOS风格」开关。用 set-switch 那种开关样式而不是点进去选 ——
-          它是个二选一的开/关，弹一层选择反而多一步。
-          名字用「iOS风格」：设置是写给用户看的，得用用户自己的叫法，而不是我们内部的术语。
-        */
-        switchItem('package', L('settings.glass'),
-          window.App.navGlass() ? L('settings.glass.on') : L('settings.glass.off'),
-          'glass') +
-        setItem('typography', L('settings.codeFont'), (s.codeFont || 13) + 'px', 'font') +
+        setItem('paintbrush', window.I18n.t('外观'), appearanceSummary(s), 'appearance') +
         setItem('download', window.I18n.t('下载保存位置'), dlDirText(), 'dldir') +
         setItem('trash', window.I18n.t('清理错误日志'), window.I18n.t('立即清理'), 'dlclean') +
         setItem('device-desktop', window.I18n.t('当前形态'), window.App.deviceSummary(), 'device') +
@@ -1585,24 +1578,8 @@ var ed = UI.$('#edit', host);
       UI.$$('[data-s]', host).forEach(function (b) {
         b.onclick = function () {
           var k = b.getAttribute('data-s');
-          if (k === 'theme') UI.choose(L('settings.appearance'), [
-            { key: 'auto', label: L('settings.appearance.auto'), icon: 'device-desktop' },
-            { key: 'light', label: L('settings.appearance.light'), icon: 'sun' },
-            { key: 'dark', label: L('settings.appearance.dark'), icon: 'moon' }
-          ], s.theme, function (v) { window.Store.set('theme', v); window.App.applyTheme(); window.Router.reload(); });
-          if (k === 'glass') {
-            var on = !window.App.navGlass();
-            window.App.setNavGlass(on);
-            UI.toast(on ? window.I18n.t("已开启 iOS风格") : window.I18n.t("已关闭，底栏恢复朴素样式"));
-            window.Router.reload();
-            return;
-          }
-          if (k === 'font') UI.choose(L('settings.codeFont'), [
-            { key: '12', label: window.I18n.t("小（12px）"), icon: 'typography' },
-            { key: '13', label: window.I18n.t("标准（13px）"), icon: 'typography' },
-            { key: '15', label: window.I18n.t("大（15px）"), icon: 'typography' },
-            { key: '17', label: window.I18n.t("特大（17px）"), icon: 'typography' }
-          ], String(s.codeFont), function (v) { window.Store.set('codeFont', +v); if (window.App && window.App.applyCodeFont) window.App.applyCodeFont(); UI.toast(window.I18n.t("已调整")); window.Router.reload(); });
+            /* 深色模式 / 强调色 / 圆角 / 底栏 / 动效 / 代码字号 —— 全在「外观」面板里 */
+            if (k === 'appearance') return appearanceSheet();
           /* 重新看一遍新手引导。restart() 会先把「已看过」的状态清掉，
              这样引导中途退出、下次打开也不会被当成「已看过」而不弹。*/
           if (k === 'guide') return window.Onboarding ? window.Onboarding.restart() : UI.toast(window.I18n.t('当前版本不支持'));
@@ -2003,6 +1980,176 @@ var ed = UI.$('#edit', host);
       '<span class="k">' + U.esc(label) +
       (note ? '<span class="set-sub">' + U.esc(note) + '</span>' : '') + '</span>' +
       '<span class="switch' + (on ? ' on' : '') + '"><span class="knob"></span></span></button>';
+  }
+
+  /* ================= 外观面板（设置 → 外观） =================
+     六色强调色 + 三档圆角 + 动效开关都只是往 Store 写一个键，
+     由 App.applyAppearance() 落成 <html> 上的 data-* 属性，
+     miuix.css 按属性挑令牌 —— 所以这里任何一项改完都是瞬时生效，
+     不用刷新页面，弹层也不用关。 */
+
+  var ACCENTS = [
+    { key: 'blue', label: window.I18n.t('蓝色'), c: '#3482ff' },
+    { key: 'green', label: window.I18n.t('绿色'), c: '#34c759' },
+    { key: 'orange', label: window.I18n.t('橙色'), c: '#ff7a1a' },
+    { key: 'purple', label: window.I18n.t('紫色'), c: '#8b5cf6' },
+    { key: 'pink', label: window.I18n.t('粉色'), c: '#ff5c9d' },
+    { key: 'cyan', label: window.I18n.t('青色'), c: '#00b8d9' }
+  ];
+  var RADII = [
+    { key: 's', label: window.I18n.t('小') },
+    { key: 'm', label: window.I18n.t('中') },
+    { key: 'l', label: window.I18n.t('大') }
+  ];
+  var ACC_NAME = {}, RAD_NAME = {};
+  ACCENTS.forEach(function (a) { ACC_NAME[a.key] = a.label; });
+  RADII.forEach(function (r) { RAD_NAME[r.key] = r.label; });
+
+  /** 设置页「外观」行的行尾摘要：深色模式 · 强调色 · 圆角 */
+  function appearanceSummary(s) {
+    s = s || (window.Store.settings || window.Store.load());
+    var theme = { auto: L('settings.appearance.auto'), light: L('settings.appearance.light'), dark: L('settings.appearance.dark') }[s.theme || 'auto'] || '';
+    return [theme, ACC_NAME[s.accent || 'blue'] || '', RAD_NAME[s.radius || 'm'] || '']
+      .filter(Boolean).join(' · ');
+  }
+
+  /** 弹层开着的时候只把那一行的摘要刷掉，不整页重载（重载会把弹层底下的滚动位置也带走） */
+  function refreshAppearanceRow() {
+    var v = document.querySelector('[data-s="appearance"] .v');
+    if (v) v.textContent = appearanceSummary();
+  }
+
+  /** 外观面板：底部弹层，六组设置，点一下改一下，全部即时生效 */
+  function appearanceSheet() {
+    var s = window.Store.settings || window.Store.load();
+    var theme = s.theme || 'auto';
+    var accent = s.accent || 'blue';
+    var radius = s.radius || 'm';
+    var motionOn = s.motion !== 'off';
+    var font = String(s.codeFont || 13);
+
+    var chips = ACCENTS.map(function (a) {
+      return '<button type="button" class="acc-chip' + (a.key === accent ? ' on' : '') +
+        '" data-acc="' + a.key + '"><i style="background:' + a.c + '"></i>' +
+        '<span>' + U.esc(a.label) + '</span></button>';
+    }).join('');
+
+    var glassNote = window.I18n.t('开启时底栏是悬浮的磨砂胶囊，关掉则贴底');
+
+    var body =
+      '<div class="ap-group"><div class="ap-title">' + window.I18n.t('深色模式') + '</div>' +
+        UI.seg('ap-theme', [
+          { key: 'auto', label: L('settings.appearance.auto') },
+          { key: 'light', label: L('settings.appearance.light') },
+          { key: 'dark', label: L('settings.appearance.dark') }
+        ], theme) + '</div>' +
+
+      '<div class="ap-group"><div class="ap-title">' + window.I18n.t('强调色') + '</div>' +
+        '<div class="acc-row">' + chips + '</div></div>' +
+
+      '<div class="ap-group"><div class="ap-title">' + window.I18n.t('圆角') + '</div>' +
+        UI.seg('ap-radius', RADII, radius) + '</div>' +
+
+      '<div class="ap-group"><div class="ap-title">' + window.I18n.t('底栏与动效') + '</div>' +
+        '<div class="set-group">' +
+          switchItem('package',
+            window.App.navGlass() ? window.I18n.t('玻璃胶囊') : window.I18n.t('朴素贴底'),
+            glassNote, 'ap-glass') +
+          switchItem('sparkles',
+            window.I18n.t('动效'),
+            motionOn ? window.I18n.t('开：过渡与回弹都在') : window.I18n.t('关：几乎无过渡'),
+            'ap-motion', motionOn) +
+        '</div></div>' +
+
+      '<div class="ap-group"><div class="ap-title">' + L('settings.codeFont') + '</div>' +
+        UI.seg('ap-font', [
+          { key: '12', label: '12' }, { key: '13', label: '13' },
+          { key: '15', label: '15' }, { key: '17', label: '17' }
+        ], font) + '</div>';
+
+    UI.sheet({
+      title: window.I18n.t('外观'),
+      icon: 'paintbrush',
+      body: body,
+      onMount: function (bodyEl) {
+        function bindSeg(id, apply) {
+          var el = bodyEl.querySelector('#' + id);
+          if (!el) return;
+          el.addEventListener('click', function (e) {
+            var b = e.target && e.target.closest ? e.target.closest('button[data-v]') : null;
+            if (!b || !el.contains(b)) return;
+            Array.prototype.forEach.call(el.querySelectorAll('button'), function (x) {
+              x.classList.toggle('active', x === b);
+            });
+            apply(b.getAttribute('data-v'));
+          });
+        }
+
+        bindSeg('ap-theme', function (v) {
+          window.Store.set('theme', v);
+          window.App.applyTheme();          // 深浅色；内部会顺带 applyAppearance()
+          refreshAppearanceRow();
+        });
+        bindSeg('ap-radius', function (v) {
+          window.Store.set('radius', v);
+          window.App.applyAppearance();
+          refreshAppearanceRow();
+        });
+        bindSeg('ap-font', function (v) {
+          window.Store.set('codeFont', +v);
+          if (window.App && window.App.applyCodeFont) window.App.applyCodeFont();
+          refreshAppearanceRow();
+        });
+
+        var row = bodyEl.querySelector('.acc-row');
+        if (row) row.addEventListener('click', function (e) {
+          var b = e.target && e.target.closest ? e.target.closest('button[data-acc]') : null;
+          if (!b || !row.contains(b)) return;
+          window.Store.set('accent', b.getAttribute('data-acc'));
+          window.App.applyAppearance();
+          Array.prototype.forEach.call(row.querySelectorAll('button'), function (x) {
+            x.classList.toggle('on', x === b);
+          });
+          refreshAppearanceRow();
+        });
+
+        /* 两枚开关：markup 用 switchItem，这里只翻开关态和副标题文字。
+           底栏那枚改的是全局形态，但设置页那一行已经并进本面板，
+           背后没有别的行要刷新，所以不调 Router.reload()。 */
+        Array.prototype.forEach.call(bodyEl.querySelectorAll('[data-s]'), function (b) {
+          b.onclick = function () {
+            var k = b.getAttribute('data-s');
+            if (k === 'ap-glass') {
+              var on = !window.App.navGlass();
+              window.App.setNavGlass(on);
+              setSwitch(b, on,
+                on ? window.I18n.t('玻璃胶囊') : window.I18n.t('朴素贴底'), glassNote);
+              UI.toast(on ? window.I18n.t('已开启 iOS风格') : window.I18n.t('已关闭，底栏恢复朴素样式'));
+              return;
+            }
+            if (k === 'ap-motion') {
+              var off = window.Store.load().motion === 'off';
+              window.Store.set('motion', off ? 'on' : 'off');
+              window.App.applyAppearance();
+              setSwitch(b, !off,
+                window.I18n.t('动效'),
+                !off ? window.I18n.t('开：过渡与回弹都在') : window.I18n.t('关：几乎无过渡'));
+            }
+          };
+        });
+
+        function setSwitch(b, on, label, note) {
+          b.setAttribute('data-on', on ? '1' : '0');
+          var sw = b.querySelector('.switch');
+          if (sw) sw.classList.toggle('on', on);
+          var k = b.querySelector('.k');
+          if (k) {
+            k.innerHTML = U.esc(label) +
+              (note ? '<span class="set-sub">' + U.esc(note) + '</span>' : '');
+          }
+        }
+      }
+    });
   }
 
   /* ---------- 两步验证器在设置页里的两个辅助 ---------- */

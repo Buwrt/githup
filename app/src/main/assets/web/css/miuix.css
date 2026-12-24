@@ -1,0 +1,661 @@
+/* ============================================================
+   MIUIX 主题层 —— HyperOS 设计语言
+   ------------------------------------------------------------
+   加载顺序：必须在 css/app.css 之后（index.html 里放在最后一位）。
+   本文件只做「覆盖」，不改原文件一个字节；把 index.html 里那行
+   <link> 删掉就整体回滚。
+
+   设计要点（对着 HyperOS / miuix 抄的几条）：
+     · 页面底 #f5f5f5，卡片纯白，靠明度差分层，不靠描边；
+     · 卡片圆角 20，行内分隔线从文字左侧起画，末行不画；
+     · 主色 HyperOS 蓝 #3482ff，主按钮、开关、选中态统一用它；
+     · 字体优先 MiSans（小米机自带），字重两档：正文 400、标题 600/700；
+     · 动效统一一条缓动 cubic-bezier(.2,0,0,1)，按压缩放 0.97；
+     · 深色不是反色：页面纯黑 #000，卡片 #1c1c1e，靠明度分层。
+   ============================================================ */
+
+/* ============================================================
+   1. 设计令牌
+   ⚠️ 层叠：下面四组各管一条路径，缺一条就有一条路径漏回原主题。
+      :root                              普通（classic 之外的兜底）
+      html[data-theme="dark"]            深色
+      html[data-nav="glass"]             玻璃模式浅色（iOS 开关那一档）
+      html[data-nav="glass"][data-theme="dark"]  玻璃模式深色
+   ============================================================ */
+
+/* ---------- 浅色 ---------- */
+:root {
+  --bg: #ffffff;
+  --canvas: #f5f5f5;
+  --canvas-inset: #f5f5f5;
+  --border: rgba(0, 0, 0, .07);
+  --border-muted: rgba(0, 0, 0, .05);
+
+  --fg: #17181a;
+  --fg-muted: #75777c;
+  --fg-subtle: #a9abb0;
+
+  /* 强调色底座：默认 HyperOS 蓝，其余色板见文件末「11. 外观设置」。
+     --acc 亮/暗各一档，下面四条层叠路径统一引用，换色只动这一处。 */
+  --acc: #3482ff;
+  --acc-h: #2a70e6;
+  --acc-d: #4d90ff;
+  --acc-sub: rgba(52, 130, 255, .12);
+  --acc-sub-d: rgba(77, 144, 255, .18);
+
+  --accent: var(--acc);
+  --accent-emphasis: var(--acc);
+  --accent-subtle: var(--acc-sub);
+
+  --btn-bg: #f5f5f5;
+  --btn-bg-hover: #ebebeb;
+  --btn-border: transparent;
+  --btn-primary-bg: var(--acc);
+  --btn-primary-hover: var(--acc-h);
+  --btn-primary-fg: #ffffff;
+  --btn-danger-fg: #f54a45;
+
+  --success: #34c759;
+  --success-emphasis: #34c759;
+  --success-subtle: rgba(52, 199, 89, .14);
+  --danger: #f54a45;
+  --danger-subtle: rgba(245, 74, 69, .12);
+  --attention: #ff9500;
+  --attention-subtle: rgba(255, 149, 0, .14);
+  --done: #8b5cf6;
+  --done-subtle: rgba(139, 92, 246, .14);
+  --neutral-subtle: rgba(120, 120, 128, .16);
+  --neutral-emphasis: #8a8a8e;
+
+  --overlay-shadow: 0 16px 40px rgba(0, 0, 0, .14);
+  --header-bg: rgba(255, 255, 255, .82);
+  --tabbar-bg: #ffffff;
+
+  --skeleton: #f0f1f3;
+  --code-bg: #f7f8fa;
+  --diff-add-bg: #e9f9ef;
+  --diff-add-gutter: #d6f3e0;
+  --diff-del-bg: #fdeeed;
+  --diff-del-gutter: #fbdfdd;
+  --diff-hunk-bg: #eaf2ff;
+
+  /* 底栏：选中色跟主色走，指示器是同色淡胶囊 */
+  --nav-accent: var(--acc);
+  --nav-indicator: var(--acc-sub);
+  --nav-indicator-edge: none;
+
+  --rad: 18px;             /* 「设置 → 外观 → 圆角」的档位写在这里 */
+  --radius: var(--rad);
+
+  /* MiSans 优先：小米机自带，其它机器回退到系统黑体 */
+  --font: "MiSans VF", "MiSans", "HarmonyOS Sans SC", "PingFang SC",
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans",
+    "Hiragino Sans GB", "Microsoft YaHei", Helvetica, Arial, sans-serif;
+
+  /* HyperOS 的缓动：起步快、收尾稳 */
+  --ease-mi: cubic-bezier(.2, 0, 0, 1);
+}
+
+/* ---------- 深色 ---------- */
+html[data-theme="dark"] {
+  --bg: #1c1c1e;
+  --canvas: #000000;
+  --canvas-inset: #000000;
+  --border: rgba(255, 255, 255, .08);
+  --border-muted: rgba(255, 255, 255, .055);
+
+  --fg: #f5f5f6;
+  --fg-muted: rgba(255, 255, 255, .60);
+  --fg-subtle: rgba(255, 255, 255, .34);
+
+  --accent: var(--acc-d);
+  --accent-emphasis: var(--acc-d);
+  --accent-subtle: var(--acc-sub-d);
+
+  --btn-bg: #2c2c2e;
+  --btn-bg-hover: #3a3a3c;
+  --btn-border: transparent;
+  --btn-primary-bg: var(--acc-d);
+  --btn-primary-hover: var(--acc);
+  --btn-danger-fg: #ff6259;
+
+  --success: #30d158;
+  --success-emphasis: #30d158;
+  --success-subtle: rgba(48, 209, 88, .16);
+  --danger: #ff453a;
+  --danger-subtle: rgba(255, 69, 58, .16);
+  --attention: #ff9f0a;
+  --attention-subtle: rgba(255, 159, 10, .16);
+  --done: #bf5af2;
+  --done-subtle: rgba(191, 90, 242, .16);
+
+  --overlay-shadow: 0 16px 40px rgba(0, 0, 0, .55);
+  --header-bg: rgba(24, 24, 26, .80);
+  --tabbar-bg: #141416;
+
+  --skeleton: #2c2c2e;
+  --code-bg: #17181a;
+  --diff-add-bg: rgba(48, 209, 88, .16);
+  --diff-add-gutter: rgba(48, 209, 88, .26);
+  --diff-del-bg: rgba(255, 69, 58, .16);
+  --diff-del-gutter: rgba(255, 69, 58, .26);
+  --diff-hunk-bg: rgba(77, 144, 255, .18);
+
+  --nav-accent: var(--acc-d);
+  --nav-indicator: var(--acc-sub-d);
+}
+
+/* ---------- 玻璃模式（设置里的 iOS 风格开关）也统一到 MIUIX 色板 ---------- */
+html[data-nav="glass"] {
+  --accent: var(--acc);
+  --accent-emphasis: var(--acc);
+  --accent-subtle: var(--acc-sub);
+  --success: #34c759;
+  --success-emphasis: #34c759;
+  --success-subtle: rgba(52, 199, 89, .14);
+  --danger: #f54a45;
+  --danger-subtle: rgba(245, 74, 69, .12);
+  --attention: #ff9500;
+  --attention-subtle: rgba(255, 149, 0, .14);
+  --done: #8b5cf6;
+  --done-subtle: rgba(139, 92, 246, .14);
+  --neutral-emphasis: #8a8a8e;
+  --neutral-subtle: rgba(120, 120, 128, .16);
+
+  --canvas: #f5f5f5;
+  --canvas-inset: #f5f5f5;
+  --bg: #ffffff;
+
+  --border: rgba(0, 0, 0, .07);
+  --border-muted: rgba(0, 0, 0, .05);
+
+  --fg: #17181a;
+  --fg-muted: #75777c;
+  --fg-subtle: #a9abb0;
+
+  --btn-bg: #f5f5f5;
+  --btn-bg-hover: #ebebeb;
+  --btn-border: transparent;
+  --btn-primary-bg: var(--acc);
+  --btn-primary-hover: var(--acc-h);
+  --btn-danger-fg: #f54a45;
+
+  --skeleton: #f0f1f3;
+  --overlay-shadow: 0 16px 40px rgba(0, 0, 0, .14);
+
+  --header-bg: rgba(255, 255, 255, .80);
+
+  --radius: var(--rad);
+
+  --nav-accent: var(--acc);
+  --nav-indicator: var(--acc-sub);
+  --nav-indicator-edge: none;
+}
+
+html[data-nav="glass"][data-theme="dark"] {
+  --accent: var(--acc-d);
+  --accent-emphasis: var(--acc-d);
+  --accent-subtle: var(--acc-sub-d);
+  --success: #30d158;
+  --success-emphasis: #30d158;
+  --success-subtle: rgba(48, 209, 88, .16);
+  --danger: #ff453a;
+  --danger-subtle: rgba(255, 69, 58, .16);
+  --attention: #ff9f0a;
+  --attention-subtle: rgba(255, 159, 10, .16);
+  --done: #bf5af2;
+  --done-subtle: rgba(191, 90, 242, .16);
+  --neutral-emphasis: #8a8a8e;
+
+  --canvas: #000000;
+  --canvas-inset: #000000;
+  --bg: #1c1c1e;
+
+  --border: rgba(255, 255, 255, .08);
+  --border-muted: rgba(255, 255, 255, .055);
+
+  --fg: #f5f5f6;
+  --fg-muted: rgba(255, 255, 255, .60);
+  --fg-subtle: rgba(255, 255, 255, .34);
+
+  --btn-bg: #2c2c2e;
+  --btn-bg-hover: #3a3a3c;
+  --btn-border: transparent;
+  --btn-primary-bg: var(--acc-d);
+  --btn-primary-hover: var(--acc);
+  --btn-danger-fg: #ff6259;
+
+  --skeleton: #2c2c2e;
+  --overlay-shadow: 0 16px 40px rgba(0, 0, 0, .55);
+  --header-bg: rgba(24, 24, 26, .78);
+
+  --radius: var(--rad);
+
+  --nav-accent: var(--acc-d);
+  --nav-indicator: var(--acc-sub-d);
+  --nav-indicator-edge: none;
+}
+
+/* ============================================================
+   2. 排印：MiSans + 两档字重
+   ============================================================ */
+body, button, input, textarea, select { font-family: var(--font); }
+
+.section-title,
+.set-group-title {
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 600;
+  letter-spacing: .2px;
+  color: var(--fg-muted);
+}
+.set-group-title { padding: 16px 28px 8px; }
+html[data-nav="glass"] .set-group-title { padding: 16px 28px 8px; }
+
+/* 页头大标题：MIUIX 的字重比 GitHub 那套重一档 */
+.detail-title,
+.profile-name,
+.login-title,
+.repo-name .name {
+  font-weight: 700;
+  letter-spacing: -.2px;
+}
+.row-title { font-weight: 600; }
+.md h1, .md h2, .md h3, .md h4 { font-weight: 700; letter-spacing: -.1px; }
+
+/* ============================================================
+   3. 卡片与分组：白卡 + 20 圆角 + 极淡投影，取消描边
+   ============================================================ */
+.card,
+.set-group,
+.list {
+  border-radius: var(--radius);
+  border: 0;
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .04);
+}
+html[data-nav="glass"] .card,
+html[data-nav="glass"] .set-group,
+html[data-nav="glass"] .list {
+  margin-left: 12px;
+  margin-right: 12px;
+  border: 0;
+  border-radius: var(--radius);
+  /* 玻璃感换成 HyperOS 那种「实心白 + 一层薄霜」，不再做水面位移 */
+  background: rgba(255, 255, 255, .94);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .05);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+html[data-nav="glass"][data-theme="dark"] .card,
+html[data-nav="glass"][data-theme="dark"] .set-group,
+html[data-nav="glass"][data-theme="dark"] .list {
+  background: rgba(28, 28, 30, .94);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .40), 0 8px 24px rgba(0, 0, 0, .30);
+}
+
+/* classic（非玻璃）下也要卡片化：原来是一条通栏的白底 + 上下描边 */
+html[data-nav="classic"] .card,
+html[data-nav="classic"] .set-group,
+html[data-nav="classic"] .list {
+  margin-left: 12px;
+  margin-right: 12px;
+  background: var(--bg);
+}
+
+/* 通栏布局（代码 diff、表格视图）不许被改成卡片 */
+.card.flat,
+html[data-nav="glass"] .card.flat,
+html[data-nav="classic"] .card.flat {
+  margin-left: 0;
+  margin-right: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 分组之间的灰条：MIUIX 不用粗灰条，用一条细线 */
+.sep-line {
+  height: 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--border-muted);
+}
+
+/* ============================================================
+   4. 行：内缩分隔线 + 按压反馈
+   ============================================================ */
+.list-row,
+.set-row,
+.hist-row {
+  position: relative;
+  border-bottom: 0;
+}
+.list-row::after,
+.set-row::after,
+.hist-row::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border-muted);
+  transform: scaleY(.5);
+  transform-origin: 0 100%;
+  pointer-events: none;
+}
+.list-row:last-child::after,
+.set-row:last-child::after,
+.hist-row:last-child::after { display: none; }
+
+.set-row { padding: 14px 16px; font-size: calc(14.5px * var(--ui-scale, 1)); }
+.list-row { padding: 13px 16px; }
+.set-row:active,
+.list-row:active {
+  background: var(--btn-bg-hover);
+  transition: none;
+}
+.set-row.static:active,
+.list-row.static:active { background: var(--bg); }
+.set-row .ico { color: var(--fg-subtle); }
+
+/* 分组说明：贴着卡片下方的浅灰小字，不带底色 */
+.set-note {
+  background: transparent;
+  border: 0;
+  padding: 8px 28px 14px;
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  line-height: 1.5;
+}
+html[data-nav="glass"] .set-note { padding: 8px 28px 14px; }
+
+/* ============================================================
+   5. 控件
+   ============================================================ */
+/* 按钮：圆角矩形 12，主色蓝，按压缩放 */
+.btn {
+  border-radius: 12px;
+  border-color: transparent;
+  font-weight: 500;
+  transition: transform .18s var(--ease-mi), background .18s var(--ease-mi);
+}
+.btn:active { background: var(--btn-bg-hover); transform: scale(.97); }
+.btn.primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
+.btn.primary:active { background: var(--btn-primary-hover); }
+.btn.sm { border-radius: 9px; }
+.btn.lg { border-radius: 14px; }
+html[data-nav="glass"] .btn {
+  border-radius: 12px;
+  font-weight: 500;
+  background: var(--btn-bg);
+  border-color: transparent;
+}
+html[data-nav="glass"] .btn.sm { border-radius: 9px; }
+html[data-nav="glass"] .btn.lg { border-radius: 14px; }
+
+/* 分段控件：浅灰槽 + 白滑块，选中文字用主色 */
+.seg {
+  background: rgba(120, 120, 128, .10);
+  border: 0;
+  border-radius: 10px;
+  padding: 2px;
+}
+.seg button { border-radius: 8px; font-weight: 500; }
+.seg button.active {
+  background: var(--bg);
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+}
+html[data-nav="glass"] .seg button.active {
+  background: var(--bg);
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+}
+
+/* 药丸 chip */
+.chip { border-radius: 999px; }
+.chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+html[data-nav="glass"] .chip { border-radius: 999px; }
+html[data-nav="glass"] .chip.active { background: var(--accent); color: #fff; }
+
+/* 开关：MIUIX 打开态是主色蓝（iOS 那档原来是绿的） */
+.switch { border-radius: 999px; }
+.switch.on { background: var(--accent); border-color: var(--accent); }
+html[data-nav="glass"] .switch.on { background: var(--accent); border-color: var(--accent); }
+
+/* 输入框 */
+.input, .textarea, .select {
+  border-radius: 12px;
+  border-color: var(--border-muted);
+  background: var(--bg);
+}
+.input:focus, .textarea:focus, .select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+html[data-nav="glass"] .input,
+html[data-nav="glass"] .textarea,
+html[data-nav="glass"] .select { border-radius: 12px; }
+html[data-nav="glass"] .search-input {
+  background: var(--btn-bg);
+  border: 0;
+  border-radius: 14px;
+}
+html[data-nav="glass"] .search-input input { font-size: calc(16px * var(--ui-scale, 1)); }
+
+/* 状态标签（open / merged / closed …）：药丸 */
+.state { border-radius: 999px; }
+html[data-nav="glass"] .state { border-radius: 999px; font-weight: 500; }
+.label { border-radius: 8px; }
+
+/* 头像方图：MIUIX 的圆角方头像更圆 */
+.avatar.sq { border-radius: 28%; }
+html[data-nav="glass"] .avatar.sq { border-radius: 28%; }
+
+/* 骨架屏、加载圈 */
+.skel { border-radius: 10px; }
+html[data-nav="glass"] .skel { border-radius: 10px; }
+.spinner { border-width: 2.5px; }
+
+/* 未读角标：药丸 */
+.badge { border-radius: 999px; }
+
+/* ============================================================
+   6. 顶栏 / 底栏
+   ============================================================ */
+#appbar { background: var(--header-bg); }
+.appbar-title {
+  font-size: calc(18px * var(--ui-scale, 1));
+  font-weight: 700;
+  letter-spacing: -.2px;
+}
+html[data-nav="glass"] #appbar {
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--border-muted);
+}
+html[data-nav="glass"] .appbar-title {
+  text-align: left;
+  padding-left: 8px;
+  font-size: calc(18px * var(--ui-scale, 1));
+  font-weight: 700;
+  letter-spacing: -.2px;
+}
+.icon-btn { border-radius: 999px; }
+html[data-nav="glass"] .icon-btn { border-radius: 999px; }
+
+/* 底栏：选中项主色蓝，指示器淡蓝胶囊 */
+.tab.active { color: var(--nav-accent); font-weight: 600; }
+.tab-ind {
+  background: var(--nav-indicator);
+  transition: transform .34s var(--ease-mi), opacity .18s ease;
+}
+.tab-ico { transition: transform .3s var(--ease-mi); }
+.tab-label { transition: transform .3s var(--ease-mi); }
+
+/* 悬浮动作按钮：主色 + 蓝色投影 */
+.fab {
+  background: var(--accent);
+  box-shadow: 0 8px 24px rgba(52, 130, 255, .35), 0 2px 6px rgba(0, 0, 0, .12);
+  border-radius: 26px;
+}
+.fab:active { transform: scale(.94); }
+
+/* ============================================================
+   7. 弹层：底部抽屉 / 吐司 / 图片查看
+   ============================================================ */
+.sheet {
+  border-radius: 24px 24px 0 0;
+}
+.sheet-mask { background: rgba(0, 0, 0, .42); }
+.sheet-head h3 { font-weight: 600; }
+html[data-nav="glass"] .sheet { border-radius: 24px 24px 0 0; }
+html[data-nav="glass"] .sheet-head h3 {
+  font-size: calc(17px * var(--ui-scale, 1));
+  font-weight: 600;
+}
+
+.toast {
+  border-radius: 999px;
+  font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+html[data-nav="glass"] .toast { border-radius: 999px; }
+
+/* 选项行（弹层里的 .opt） */
+.opt { border-radius: 10px; }
+
+/* ============================================================
+   8. 代码 / Markdown / 差异
+   ============================================================ */
+.md pre,
+.code-wrap,
+.code-view,
+.md-code {
+  border-radius: 14px;
+}
+.md code {
+  border-radius: 6px;
+  background: var(--code-bg);
+}
+.md blockquote { border-left-color: var(--accent); }
+.md th { background: var(--canvas); }
+.editor { border-radius: 14px; }
+.comment .bubble { border-radius: 16px; }
+
+/* 仓库页签下划线：GitHub 橙换成主色蓝 */
+.tabs button.active { border-bottom-color: var(--accent); }
+.file-ico.dir { color: var(--accent); }
+
+/* ============================================================
+   9. 登录 / 空态 / 说明文字
+   ============================================================ */
+.login-card { border-radius: var(--radius); border: 0; box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 6px 20px rgba(0, 0, 0, .04); }
+.login-title { font-size: calc(24px * var(--ui-scale, 1)); }
+.empty .t { font-weight: 600; }
+.fnote { color: var(--fg-muted); }
+
+/* 深色下代码高亮底色跟着走（hljs 主题是浅色那份时由 JS 换表，这里兜底） */
+html[data-theme="dark"] .md pre { background: var(--code-bg); }
+
+
+/* ---------- 玻璃模式的画布：去掉色晕与斜纹，回到 HyperOS 的纯色底 ---------- */
+html[data-nav="glass"] #view {
+  background-image: linear-gradient(180deg, var(--canvas), var(--canvas));
+  background-attachment: scroll;
+}
+html[data-nav="glass"][data-theme="dark"] #view {
+  background-image: linear-gradient(180deg, var(--canvas), var(--canvas));
+}
+
+/* ============================================================
+   10. 全局动效：跟手、回弹统一一条曲线
+   ============================================================ */
+.card, .set-group, .list, .btn, .chip, .seg, .state, .toast, .sheet {
+  transition: transform .2s var(--ease-mi), background .2s var(--ease-mi),
+    box-shadow .2s var(--ease-mi), border-color .2s var(--ease-mi);
+}
+.list-row, .set-row { transition: background .12s linear; }
+
+/* ============================================================
+   11. 外观设置（设置 → 外观）
+   ------------------------------------------------------------
+   data-accent / data-radius / data-motion 由 App.applyAppearance() 写在
+   <html> 上，取值存在 Store；这里按属性挑令牌，没选过就走 :root 的默认值。
+   三条都只改变量，不碰任何组件规则 —— 换色、换圆角是全局瞬时生效。
+   ============================================================ */
+
+/* ---------- 强调色调色板（默认蓝在 :root，这里补其余五色） ---------- */
+html[data-accent="green"] {
+  --acc: #34c759; --acc-h: #2aa74b; --acc-d: #30d158;
+  --acc-sub: rgba(52, 199, 89, .14); --acc-sub-d: rgba(48, 209, 88, .18);
+}
+html[data-accent="orange"] {
+  --acc: #ff7a1a; --acc-h: #e86c10; --acc-d: #ff8c3a;
+  --acc-sub: rgba(255, 122, 26, .14); --acc-sub-d: rgba(255, 140, 58, .18);
+}
+html[data-accent="purple"] {
+  --acc: #8b5cf6; --acc-h: #7c4ee0; --acc-d: #bf5af2;
+  --acc-sub: rgba(139, 92, 246, .14); --acc-sub-d: rgba(191, 90, 242, .18);
+}
+html[data-accent="pink"] {
+  --acc: #ff5c9d; --acc-h: #e64f8b; --acc-d: #ff7ab0;
+  --acc-sub: rgba(255, 92, 157, .14); --acc-sub-d: rgba(255, 122, 176, .18);
+}
+html[data-accent="cyan"] {
+  --acc: #00b8d9; --acc-h: #009cb9; --acc-d: #22c1e0;
+  --acc-sub: rgba(0, 184, 217, .14); --acc-sub-d: rgba(34, 193, 224, .18);
+}
+
+/* ---------- 圆角档位（小 12 / 中 18 / 大 24） ---------- */
+html[data-radius="s"] { --rad: 12px; }
+html[data-radius="l"] { --rad: 24px; }
+
+/* ---------- 关闭动效（设置 → 外观 → 动效） ---------- */
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  transition-duration: .001s !important;
+  animation-duration: .001s !important;
+  animation-iteration-count: 1 !important;
+}
+
+/* ---------- 外观面板（底部弹层里的排版） ---------- */
+.ap-group { margin: 0 0 18px; }
+.ap-title {
+  font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 600;
+  color: var(--fg-muted);
+  padding: 0 4px 8px;
+}
+.acc-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.acc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background: var(--btn-bg);
+  color: var(--fg);
+  font-size: calc(13px * var(--ui-scale, 1));
+  transition: border-color .18s var(--ease-mi), background .18s var(--ease-mi);
+}
+.acc-chip i { width: 15px; height: 15px; border-radius: 50%; display: block; }
+.acc-chip.on {
+  border-color: var(--accent);
+  background: var(--accent-subtle);
+  color: var(--accent);
+  font-weight: 600;
+}
+/* 面板里的分组卡片贴弹层自己的边距，不套设置页那套 12px 外缩 */
+#sheet-root .ap-group .set-group { margin-left: 0; margin-right: 0; }
+.ap-group .seg { margin: 0 2px; }

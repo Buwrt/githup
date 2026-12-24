@@ -86,6 +86,30 @@
     // 'githup-V8.apk': '将来发新版时填这一份的 SHA-256'
   };
 
+  /* ══════════════ 启动更新口径（README 里那条「建议」的代码化）══════════════
+   *
+   * 打开软件的瞬间自动跟本仓库比对：
+   *   · 已是最新版 → 完全静默，一点反应都没有（不 toast、不弹层、不写提示）
+   *   · 有新版本   → 按版本号规则提醒（第一/二位强制，第三位可选）
+   *   · 版本号不动也能发新版：新包传上去、改一下校验值，下次打开就收到提示，
+   *     因为比对的是**安装包指纹**，不只是版本号。
+   *
+   * SILENT_WHEN_CURRENT 是这条口径的显式开关：autoCheck 在「没有更新 /
+   * 拿不到数据 / 异常」三条路上都直接返回，绝不产生任何可见反馈。
+   * 手动点「检查更新」走 manualCheck，那条路才给明确回执。
+   */
+  var SILENT_WHEN_CURRENT = true;
+
+  /**
+   * 内容更新判定：本机安装包指纹与服务端期望指纹不同 → 版本号没变也该提醒。
+   * 两边任一为空就返回 false（读不到指纹时退化为只信版本号，不误报）。
+   */
+  function contentUpdate(mine, expect) {
+    var m = String(mine || '').trim().toLowerCase();
+    var e = String(expect || '').trim().toLowerCase();
+    return !!(m && e && m !== e);
+  }
+
   /** 取某个安装包的内置指纹；查不到返回空（此时退化为只信清单） */
   function pinnedSha(name) {
     if (!name) return '';
@@ -334,10 +358,8 @@
       var mine = localSha();
 
       var byVersion = info.level;                   // 版本号比对的结果
-      var byContent = null;
-      if (mine && expect && mine !== expect) {
-        byContent = 'content';                      // 版本号没变，但包不一样
-      }
+      /* 版本号不动也能发新版：比对安装包指纹，不只是版本号 */
+      var byContent = contentUpdate(mine, expect) ? 'content' : null;
 
       if (!byVersion && byContent) {
         // 只是内容变了 —— 属于可选更新，给「立即更新 / 稍后提醒 / 跳过此版」
@@ -486,6 +508,7 @@
               : byContent
                 ? window.I18n.t("你装的这个包和服务器上的不是同一份 —— 版本号同为 ") + esc(info.latest) +
                   window.I18n.t("，但校验和对不上，说明这个版本号下的安装包被重新发布过（通常是又修了一点东西）。") +
+                  window.I18n.t("版本号不用变，换包就会提醒 —— 比对的是安装包指纹，不只是版本号。") +
                   window.I18n.t("装上去就是最新那份；也可以留在当前版本，不影响使用。")
                 : window.I18n.t("这一版只改了第三位版本号（修复更新），不影响使用 —— 你可以现在装，也可以留在当前版本。")) +
           '</div>' +
@@ -702,7 +725,8 @@
     lastStamp = Date.now();
     pending = check().then(function (info) {
       pending = null;
-      if (!info.ok || !info.hasUpdate) return info;   // 已是最新 / 拿不到数据：什么都不做
+      /* 已是最新版本时完全静默，一点反应都没有；拿不到数据同样静默 */
+      if (SILENT_WHEN_CURRENT && (!info.ok || !info.hasUpdate)) return info;
       /*
         强制更新（第一、二位变化）不看这些 —— 不装不让用，跳过和「正在装」
         都不能作为不提醒的理由。可选更新才受理「跳过」和「已经点过立即更新」。
@@ -739,6 +763,7 @@
     startCheck: startCheck, resumeCheck: resumeCheck,
     markUpdating: markUpdating, suppressed: suppressed, skipped: skipped, pendingInstall: pendingInstall,
     upToDateToast: upToDateToast, install: install, pinnedSha: pinnedSha, PINNED_SHA: PINNED_SHA,
-    clearUpdating: clearUpdating, UPD_TTL: UPD_TTL
+    clearUpdating: clearUpdating, UPD_TTL: UPD_TTL,
+    contentUpdate: contentUpdate, SILENT_WHEN_CURRENT: SILENT_WHEN_CURRENT
   };
 })();
