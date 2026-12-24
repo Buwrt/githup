@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-25",
-  "size": 1386439,
-  "sha256": "fd5992883aa4929580f60ad78f153413faa97f6ea45a070bd9a5e0ddd7d80232",
-  "src_sha256": "90b0ee428baaf7d2b8924736b8bc32987ff91bc19d23c7a05c8893831c53cc2a",
-  "notes": "githup v1.2.21（同版本换包）；修好讨论区 GraphQL 查询少一个右括号导致的「Expected NAME at [1, 307]」，出错不再摊英文原文，改中文原因 +可折叠技术细节；把账号级的 Copilot / 通知推送 / 安全与会话 / Codespaces从仓库「更多」菜单挪到「我的 → 设置 → 账号与设备」，改走顶层路由；仓库入口只留跟着该仓库走的功能。三库统一发放由 Buwrt/githup-release构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1388791,
+  "sha256": "55d8a106d1ca9a46ba0a45a62614ef87567f633fbc0cfe9947348b409b3557a5",
+  "src_sha256": "8b806101510d8337bc138c369e01ccc5d36d9a45f440b7b8b3c946213f438105",
+  "notes": "githup v1.2.21（同版本换包）；设备锁改用系统 BiometricPrompt：对话框叠在 githup 自己身上（图标是本 App、最近任务不再多一张「设置」卡），允许 BIOMETRIC_WEAK（含系统开放给第三方的人脸）+ 指纹 + PIN/图案/密码兜底；开关与验证状态移到原生内存，MainActivity 每次 onResume 复查、onPause 标记重验，前端盖全屏遮罩、验证成功才由原生回调撤掉，取消/失败挡住不让绕过；API 24-27 仍回退 Keyguard 系统界面。三库统一发放由 Buwrt/githup-release构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

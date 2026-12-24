@@ -750,7 +750,7 @@
   P.sessions = infoPage({
     title: t('安全与会话'), sub: t('设备锁 / 会话管理'), webLabel: t('在浏览器打开会话管理'), web: function () { return 'https://github.com/settings/sessions'; },
     blocks: [
-      [t('官方 App 的指纹 / 人脸解锁'), t('官方 App 用系统生物识别锁住 App。这里用 Android 系统的「确认设备凭据」做同样的事：设了锁屏（PIN / 图案 / 指纹 / 人脸）就能开，验证由系统负责，App 碰不到你的生物特征。')],
+      [t('官方 App 的指纹 / 人脸解锁'), t('现在用系统 BiometricPrompt：对话框叠在 githup 自己身上，图标是本 App，不会在最近任务里多一张「设置」卡。允许系统开放给第三方的指纹 / 人脸（BIOMETRIC_WEAK），也支持 PIN / 图案 / 密码兜底。注意：部分厂商的 2D 人脸只注册给锁屏、不给第三方 App，这时系统只会出指纹 —— 能不能用人脸由手机系统决定，不是本 App 能强开的；App 碰不到也存不了任何生物特征。')],
       [t('远程登出会话'), t('GitHub 没有公开管理已登录会话的 REST 接口（那是官网设置页的内部能力），所以这里只给网页端入口，不摆点了必然 404 的假按钮。')],
       [t('本机退出登录'), t('在「我的」里切账号 / 退出，令牌存在本机 AndroidKeyStore 加密区，不会留在这台设备之外。')]
     ],
@@ -766,8 +766,8 @@
       UI.$('#dl-row', box).onclick = function () {
         var now = window.Store.get('deviceLock') !== 'on';
         window.Store.set('deviceLock', now ? 'on' : 'off');
-        UI.toast(now ? t('已开启，下次打开会先验证') : t('已关闭'));
-        if (now) { try { nb.confirmDeviceCredential && nb.confirmDeviceCredential(); } catch (e) {} }
+        syncLock(now);   // 开则盖遮罩并立刻弹验证，关则撤遮罩
+        UI.toast(now ? t('已开启，打开或切回来都要先验证') : t('已关闭'));
         window.Router.reload();
       };
     }
@@ -834,12 +834,43 @@
   }
 
   /* ==================================================================
-   * 十、冷启动时设备锁（系统凭据确认）
+   * 十、设备锁（指纹 / 人脸 / 设备凭据 + 防绕过遮罩）
+   *
+   * 之前只在 JS 加载时调一次 confirmDeviceCredential()，切后台再回来
+   * 就不验了；而且那是个系统「设置」Activity，最近任务里多一张白卡，
+   * 点回 githup 那张卡就直接进来了。现在：
+   *   · 开关/验证状态全在原生内存，MainActivity 每次 onResume 都复查；
+   *   · 未验证时前端盖一层全屏遮罩，验证成功由原生回调 OnDeviceUnlocked 撤；
+   *   · 取消/失败遮罩不撤，点「验证」可重来。
    * ================================================================== */
+  function showLockMask() {
+    if (document.getElementById('dl-mask')) return;
+    var d = document.createElement('div');
+    d.id = 'dl-mask';
+    d.setAttribute('style', 'position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;' +
+      'background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px');
+    d.innerHTML = '<div style="font-size:22px;font-weight:600">' + esc(t('githup')) + '</div>' +
+      '<div class="tiny muted">' + esc(t('验证后继续使用该应用')) + '</div>' +
+      '<button class="btn primary" id="dl-retry" style="margin-top:10px">' +
+      esc(t('验证')) + '</button>';
+    document.body.appendChild(d);
+    var rb = document.getElementById('dl-retry');
+    if (rb) rb.onclick = function () {
+      try { if (window.NativeBridge && window.NativeBridge.confirmDeviceCredential) window.NativeBridge.confirmDeviceCredential(); }
+      catch (e) {}
+    };
+  }
+  window.OnDeviceUnlocked = function () {
+    var d = document.getElementById('dl-mask');
+    if (d && d.parentNode) d.parentNode.removeChild(d);
+  };
+  function syncLock(on) {
+    try { if (window.NativeBridge && window.NativeBridge.setDeviceLock) window.NativeBridge.setDeviceLock(on); }
+    catch (e) {}
+    if (on) showLockMask(); else window.OnDeviceUnlocked();
+  }
   try {
-    if (window.Store && window.Store.get('deviceLock') === 'on' && window.NativeBridge && window.NativeBridge.confirmDeviceCredential) {
-      window.NativeBridge.confirmDeviceCredential();
-    }
+    if (window.Store && window.Store.get('deviceLock') === 'on') syncLock(true);
   } catch (e) {}
 
   window.Extras = { editPRFiles: editPRFiles, openWeb: openWeb, fail: fail, note: note };

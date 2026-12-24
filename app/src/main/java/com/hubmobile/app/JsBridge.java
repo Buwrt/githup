@@ -3,6 +3,11 @@ package com.hubmobile.app;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.app.KeyguardManager;
+import android.content.DialogInterface;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.CancellationSignal;
+import java.util.concurrent.Executor;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -8477,11 +8482,27 @@ public class JsBridge {
 
 
     /* ================= 设备锁（官网 App 的指纹 / 人脸解锁等价能力）=================
-     * 不引第三方库、不碰生物特征：用系统 KeyguardManager 的「确认设备凭据」。
-     * 设备设了 PIN / 图案 / 指纹 / 人脸，系统自己决定用哪种来验证；
-     * App 只拿到一个系统界面，拿不到也存不了任何生物数据。
-     * API 21+ 就有 createConfirmDeviceCredentialIntent，minSdk 24 够用。
+     * 为什么不用 createConfirmDeviceCredentialIntent 了：
+     *   它启动的是「设置」里的系统 Activity —— 图标是齿轮、最近任务里多一张
+     *   「设置」白卡，用户切回 githup 那张卡就绕过了验证。而且它只认设备凭据，
+     *   第三方 App 拿不到「人脸」这类弱生物的入口。
+     *
+     * 现在：API 28+ 用系统类 android.hardware.biometrics.BiometricPrompt，
+     *   对话框叠在 githup 自己的 Activity 上 —— 图标是 githup、不新增任务卡、
+     *   能列出系统允许的 BIOMETRIC_WEAK（含部分机型的人脸）与设备凭据兜底。
+     *   不引 androidx / 第三方依赖，App 仍然碰不到任何生物数据。
+     *   API 24-27 才回退到 KeyguardManager 系统界面（老机型仍会有「设置」卡）。
+     *
+     * 防绕过：开关状态、是否已验证、是否正在弹窗全记在原生内存里；
+     *   onPause 打上「下次回来要验」，onResume / onActivityResult 重新弹。
+     *   前端同时盖一层遮罩，验证成功由原生回调 OnDeviceUnlocked 才撤掉。
      */
+    public static final int REQ_DEVICE_CREDENTIAL = 7311;
+
+    private boolean lockOn = false;
+    private boolean needsVerify = true;
+    private boolean prompting = false;
+
     @JavascriptInterface
     public boolean isDeviceSecure() {
         try {
@@ -8493,22 +8514,108 @@ public class JsBridge {
         }
     }
 
+    /** 前端在冷启动 / 开关切换时把开关状态同步过来；开则立刻验一次。 */
     @JavascriptInterface
-    public void confirmDeviceCredential() {
+    public void setDeviceLock(boolean on) {
+        lockOn = on;
+        if (!on) { needsVerify = false; prompting = false; notifyUnlocked(); return; }
+        needsVerify = true;
+        promptDeviceLock();
+    }
+
+    /** 保留旧入口：遮罩上的「验证」按钮与设置页开关手动重验用。 */
+    @JavascriptInterface
+    public void confirmDeviceCredential() { promptDeviceLock(); }
+
+    /** MainActivity.onResume 调用：开了锁且还没验过就弹。 */
+    public void onDeviceLockResume() {
+        if (lockOn && needsVerify && !prompting) promptDeviceLock();
+    }
+
+    /** MainActivity.onPause 调用：真正退到后台才要求重验（弹窗本身造成的 pause 不算）。 */
+    public void onDeviceLockPause() {
+        if (lockOn && !prompting) needsVerify = true;
+    }
+
+    /** 老机型（API 24-27）系统凭据界面的结果。 */
+    public void onDeviceCredentialResult(boolean ok) {
+        prompting = false;
+        if (ok) { needsVerify = false; notifyUnlocked(); }
+        else if (lockOn && needsVerify) promptDeviceLock();  // 取消不解除遮罩
+    }
+
+    private void notifyUnlocked() {
         try {
-            KeyguardManager km = (KeyguardManager) activity.getSystemService(Context.KEYGUARD_SERVICE);
-            if (km == null || !km.isDeviceSecure()) return;
-            Intent i = km.createConfirmDeviceCredentialIntent(
-                "githup", "验证设备凭据后继续使用该应用");
-            if (i == null) return;
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             activity.runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    try { activity.startActivity(i); } catch (Throwable t) { Diag.caught(Diag.NATIVE, t); }
+                    try {
+                        webView.evaluateJavascript(
+                            "(function(){try{if(window.OnDeviceUnlocked)window.OnDeviceUnlocked();}catch(e){}})()", null);
+                    } catch (Throwable ignored) { }
                 }
             });
+        } catch (Throwable t) { Diag.caught(Diag.NATIVE, t); }
+    }
+
+    private void promptDeviceLock() {
+        if (prompting) return;
+        prompting = true;
+        try {
+            KeyguardManager km = (KeyguardManager) activity.getSystemService(Context.KEYGUARD_SERVICE);
+            if (km == null || !km.isDeviceSecure()) {
+                // 这台设备没设锁屏，锁不住也不该把人挡在门外
+                prompting = false; needsVerify = false; notifyUnlocked(); return;
+            }
+            if (Build.VERSION.SDK_INT >= 28) {
+                final Executor ex = activity.getMainExecutor();
+                BiometricPrompt.Builder b = new BiometricPrompt.Builder(activity)
+                    .setTitle("githup")
+                    .setSubtitle("验证后继续使用")
+                    .setDescription("验证设备凭据后继续使用该应用");
+                if (Build.VERSION.SDK_INT >= 30) {
+                    /* BIOMETRIC_WEAK 让系统把允许第三方使用的弱生物（部分人脸）
+                       也列出来；DEVICE_CREDENTIAL 给 PIN / 图案 / 密码兜底。 */
+                    b.setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG |
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK |
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+                } else {
+                    b.setNegativeButton("取消", ex, new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) {
+                            prompting = false;   // 遮罩还在，可点「验证」重来
+                        }
+                    });
+                    if (Build.VERSION.SDK_INT == 29) b.setDeviceCredentialAllowed(true);
+                }
+                b.build().authenticate(new CancellationSignal(), ex,
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            prompting = false; needsVerify = false; notifyUnlocked();
+                        }
+                        @Override public void onAuthenticationError(int code, CharSequence err) {
+                            prompting = false;   // 遮罩不撤，用户点「验证」可重来
+                        }
+                        @Override public void onAuthenticationFailed() {
+                            // 一次没认出来，不解锁也不撤遮罩，系统会让重试
+                        }
+                    });
+            } else {
+                Intent i = km.createConfirmDeviceCredentialIntent(
+                    "githup", "验证设备凭据后继续使用该应用");
+                if (i == null) { prompting = false; needsVerify = false; notifyUnlocked(); return; }
+                i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                final Intent fi = i;
+                activity.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        try { activity.startActivityForResult(fi, REQ_DEVICE_CREDENTIAL); }
+                        catch (Throwable t) { Diag.caught(Diag.NATIVE, t); prompting = false; }
+                    }
+                });
+            }
         } catch (Throwable t) {
             Diag.caught(Diag.NATIVE, t);
+            prompting = false;
         }
     }
+
 }

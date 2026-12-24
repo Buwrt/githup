@@ -90,6 +90,14 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
 - **讨论区修复**：GraphQL 查询少一个右括号导致的
   `Expected NAME, actual: (none) at [1, 307]` 已补上，真实 API 验证通过；
   出错卡片改成中文原因 + 怎么办，英文原文收进可折叠「技术细节」。
+- **设备锁重做（归类修正后续）**：不再用
+  `createConfirmDeviceCredentialIntent`（那个是「设置」的系统 Activity，
+  图标是齿轮、最近任务多一张白卡、切回 githup 卡就绕过验证）。
+  API 28+ 改用系统 `BiometricPrompt`：叠在本 App 上，图标是 githup，
+  允许 `BIOMETRIC_WEAK`（含系统开放给第三方的人脸）/ 指纹 / 设备凭据，
+  不引 androidx 依赖。开关与验证状态移到原生内存，`onResume` 复查、
+  `onPause` 标记重验；前端加全屏遮罩，验证成功才撤，取消/失败挡住。
+  API 24-27 仍回退 Keyguard 系统界面。
 
 ---
 

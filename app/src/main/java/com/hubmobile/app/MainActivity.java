@@ -801,6 +801,9 @@ public class MainActivity extends Activity {
             } else {
                 bridge.onPickCancel();
             }
+        } else if (requestCode == JsBridge.REQ_DEVICE_CREDENTIAL && bridge != null) {
+            /* API 24-27 的 KeyguardManager 兜底路径：取消不解锁、不撤遮罩 */
+            bridge.onDeviceCredentialResult(resultCode == RESULT_OK);
         } else if (requestCode == DlDir.REQ_PICK && bridge != null) {
             /* 阶段 AJ19：自定义下载目录（ACTION_OPEN_DOCUMENT_TREE） */
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -875,6 +878,9 @@ public class MainActivity extends Activity {
             webView.evaluateJavascript(
                     "(function(){try{if(window.AppOnResume)window.AppOnResume();}catch(e){}})()", null);
         }
+        /* 设备锁：每次回到前台都问一次「这次验过没」。
+           遮罩由前端画，验证成功由原生回调撤掉，取消/失败则一直挡着。 */
+        try { if (bridge != null) bridge.onDeviceLockResume(); } catch (Throwable ignored) { }
     }
 
     @Override
@@ -893,6 +899,9 @@ public class MainActivity extends Activity {
 
         if (webView != null) webView.evaluateJavascript(
                 "(function(){try{window.__paused=true;}catch(e){}})()", null);
+        /* 真正退到后台就要求下次回来重新验证；弹生物识别框本身造成的
+           pause 由 JsBridge.prompting 拦住，不算「离开过」。 */
+        try { if (bridge != null) bridge.onDeviceLockPause(); } catch (Throwable ignored) { }
     }
 
     @Override

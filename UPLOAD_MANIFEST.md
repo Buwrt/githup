@@ -15,46 +15,45 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`fd5992883aa4929580f60ad78f153413faa97f6ea45a070bd9a5e0ddd7d80232`
-- APK 大小：`1386439` B
-- 源码指纹 `src_sha256`：`90b0ee428baaf7d2b8924736b8bc32987ff91bc19d23c7a05c8893831c53cc2a`
+- APK SHA-256：`55d8a106d1ca9a46ba0a45a62614ef87567f633fbc0cfe9947348b409b3557a5`
+- APK 大小：`1388791` B
+- 源码指纹 `src_sha256`：`8b806101510d8337bc138c369e01ccc5d36d9a45f440b7b8b3c946213f438105`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**修讨论区报错 + 把账号级功能从仓库挪回「我的」设置**
+**设备锁：为什么没有人脸、图标为什么是「设置」、为什么切回来直接进**
 
-### 一、讨论区 GraphQL 报错
+三个现象是同一个设计的三面：上一版用的是
+`KeyguardManager.createConfirmDeviceCredentialIntent()`。
 
-截图里 `Expected NAME, actual: (none) ("") at [1, 307]` 的根因：
-`DISC_LIST` 查询串长 307 字符，**少了一个右花括号**，解析器在末尾
-期待 NAME 却遇到 EOF。补上后花括号平衡为 0，已拿真实 GitHub GraphQL
-API 验证通过（Buwrt/githup 返回 hasDiscussionsEnabled=false，页面会
-正常显示「这个仓库没有开启 Discussions」而不是报错卡）。
+1. 它启动的是「设置」里的系统 Activity：图标是齿轮、副标题才是 githup，
+   最近任务里因此多出一张标题「设置」的白卡。
+2. 它只认设备凭据，第三方 App 拿不到 `BIOMETRIC_WEAK` 那类弱生物入口，
+   所以只有指纹/PIN，没有人脸选项。
+3. 验证只在 JS 加载时触发一次，且系统确认 Activity 是独立 task ——
+   从最近任务切回 githup 那张卡，App 已在前台、没人再验，就进去了。
 
-同时改了出错卡片：不再把接口返回的英文原文摊在用户脸上，主卡只给
-「怎么了 + 怎么办」的中文说明（按 403 / 404 / 429 / 网络 分别给不同
-建议），原始报错收进可折叠的「技术细节」，排查时还能展开看。
+本轮改法（不引 androidx / 第三方依赖）：
 
-### 二、归类：账号级 vs 仓库级
+- API 28+ 用系统类 `android.hardware.biometrics.BiometricPrompt`，对话框叠在
+  githup 自己的 Activity 上：图标是本 App、不新增任务卡；
+  `setAllowedAuthenticators(BIOMETRIC_STRONG | BIOMETRIC_WEAK | DEVICE_CREDENTIAL)`，
+  把系统允许第三方使用的人脸/指纹与 PIN/图案/密码兜底都列出来。
+- Manifest 补 `android.permission.USE_BIOMETRIC`（普通权限，无需动态申请）。
+- 开关、是否已验证、是否正在弹窗全放原生内存；`MainActivity.onResume` 复查、
+  `onPause` 标记重验，API 24-27 的 Keyguard 兜底在 `onActivityResult` 接结果。
+- 前端加全屏遮罩 + 「验证」按钮；只有原生认证成功回调
+  `window.OnDeviceUnlocked()` 才撤遮罩，取消/失败一直挡着。
+- 设置 → 账号与设备 → 安全与会话 →「打开 App 要先验证」开关联动同步原生。
 
-上一轮把 10 个页面全挂进了仓库「更多」菜单，其中 4 个其实跟着登录
-账号走、不属于任何一个仓库：
+**人脸的实话**：`BIOMETRIC_WEAK` 只是把系统开放给第三方的弱生物列出来。
+部分厂商（含一些红米 / 一加）的 2D 人脸只注册给锁屏、不暴露给第三方 App，
+这时系统只会出指纹 —— 能不能用人脸由手机系统决定，App 强开不了，
+也不碰、不存任何生物数据。
 
-| 移到「我的 → 设置 → 账号与设备」 | 留在仓库「更多」 |
-|---|---|
-| Copilot、通知推送、安全与会话、Codespaces | 讨论、仓库数据、安全告警、
-项目看板、代码搜索、高级设置 |
-
-- `app.js`：新增 4 个顶层 case 与 RESERVED 项，`EXTRA_PAGES` 只留 6 个
-  仓库级页面；这些页面不再接受 `/owner/repo/xxx` 形式的仓库深链接。
-- `page-repo.js`：更多菜单移除 4 行，菜单从 18 项缩到 14 项。
-- `page-user.js`：设置页新增「账号与设备」分组，四行点击走 `/copilot`、
-  `/notifpush`、`/sessions`、`/codespaces`；原有设置项一个没动。
-- `i18n-strings.js` 补 8 条英文词条。
-
-保留：MIUIX 视觉层、外观面板、静默更新口径、应用库后台感知新版、
-设备锁、PR 编辑文件、代码搜索、Codespaces 等已做功能全部不变。
+保留：归类修正、讨论区 GraphQL 修复、MIUIX 视觉层、静默更新口径、
+应用库后台感知新版、PR 编辑文件、代码搜索、Codespaces 等全部不变。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。
