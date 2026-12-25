@@ -638,6 +638,9 @@
       r.setAttribute('data-accent', s.accent || 'blue');
       r.setAttribute('data-radius', s.radius || 'm');
       r.setAttribute('data-motion', s.motion === 'off' ? 'off' : 'on');
+      /* 朴素模式：只写属性，由 css/plain.css 决定要不要换皮。
+         默认 off —— 不开开关时界面与上一版逐像素一致。 */
+      r.setAttribute('data-plain', s.plain === 'on' ? 'on' : 'off');
     },
 
     /**

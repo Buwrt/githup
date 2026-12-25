@@ -1,0 +1,96 @@
+/* ============================================================
+ * plain.css —— 「朴素模式」界面层（候选设计稿落地）
+ * ------------------------------------------------------------
+ * 开关：设置 → 外观 → 朴素模式（Store 键 `plain`）。
+ * 只在 <html data-plain="on"> 时生效，默认 off —— 也就是说
+ * 不开这个开关，界面与回退版逐像素一致，主体结构不改变。
+ *
+ * 只调颜色 / 圆角 / 间距节奏 / 字重字距 / 阴影 / 过渡这六类属性：
+ * DOM、类名、路由、页面入口、下载通道、SHA/guard 校验、静默更新
+ * 比对、版本号裁决、日志清理等整体算法，一行都没有动。
+ *
+ * 引入位置在 index.html 的 miuix.css 之后；删掉那一行即可关闭该模式，
+ * 或直接在外观面板关掉开关，都不需要重新出包。
+ * ============================================================ */
+
+
+/* ===== 朴素模式：MIUIX 成品感 —— 大圆角卡片流、极淡分割、克制强调色、
+   低对比文字层级、AMOLED 用描边不用阴影。主体结构一字不改。 */
+html[data-plain="on"] {
+  --mx-c-bg:#f4f5f7; --mx-c-card:#fff; --mx-c-line:rgba(0,0,0,.055);
+  --mx-c-hi:rgba(255,255,255,.7); --mx-c-r:var(--rad,18px); --mx-c-r2:calc(var(--rad,18px) * .68);
+  --mx-c-fg:#1a1c1e; --mx-c-mut:#6b7075; --mx-c-sub:#9aa0a6;
+  --mx-c-ac:var(--accent,#3b7cf6); --mx-c-acs:var(--accent-subtle,rgba(59,124,246,.10));
+  --mx-c-ease:cubic-bezier(.2,0,0,1);
+}
+html[data-plain="on"][data-theme="dark"] {
+  --mx-c-bg:#000; --mx-c-card:#111214; --mx-c-line:rgba(255,255,255,.09);
+  --mx-c-hi:rgba(255,255,255,.035); --mx-c-fg:#e9eaec; --mx-c-mut:#9aa0a6;
+  --mx-c-sub:#6b7075; --mx-c-ac:var(--accent,#7aa7ff); --mx-c-acs:var(--accent-subtle,rgba(122,167,255,.13));
+}
+html[data-plain="on"] body {background:var(--mx-c-bg);color:var(--mx-c-fg);
+  -webkit-font-smoothing:antialiased;letter-spacing:.004em}
+/* 顶栏 / 底栏：更轻的边界 */
+html[data-plain="on"] #appbar, html[data-plain="on"] .appbar-inner {background:var(--mx-c-bg);border-bottom:1px solid var(--mx-c-line)}
+html[data-plain="on"] .appbar-title {font-weight:700;letter-spacing:-.02em}
+html[data-plain="on"] .icon-btn, html[data-plain="on"] .appbar-actions .icon-btn {border-radius:999px;color:var(--mx-c-mut)}
+html[data-plain="on"] #tabbar {background:var(--mx-c-card);border-top:1px solid var(--mx-c-line)}
+html[data-plain="on"] .tab-label {font-weight:600;letter-spacing:.01em}
+html[data-plain="on"] .tab-ico svg {stroke-width:1.75}
+/* 卡片流：大圆角 + 1px 高光 + 极淡描边，去掉重阴影 */
+html[data-plain="on"] .card, html[data-plain="on"] .set-group, html[data-plain="on"] .login-card, html[data-plain="on"] .about-card, html[data-plain="on"] .boost-card, html[data-plain="on"] .fp-card, html[data-plain="on"] .comment .bubble {
+  background:var(--mx-c-card);border:1px solid var(--mx-c-line);
+  border-radius:var(--mx-c-r);
+  box-shadow:inset 0 1px 0 var(--mx-c-hi),0 2px 10px rgba(0,0,0,.025)}
+html[data-plain="on"][data-theme="dark"] .card, html[data-plain="on"][data-theme="dark"] .set-group, html[data-plain="on"][data-theme="dark"] .comment .bubble {box-shadow:none}
+html[data-plain="on"] .card.flat {box-shadow:none;border-color:transparent}
+/* 分割线内缩、更淡；列表首尾跟随容器圆角 */
+html[data-plain="on"] .set-row::after, html[data-plain="on"] .list-row::after, html[data-plain="on"] .hist-row::after {left:16px;background:var(--mx-c-line)}
+html[data-plain="on"] .set-group .set-row:first-child, html[data-plain="on"] .set-group .list-row:first-child {border-radius:var(--mx-c-r) var(--mx-c-r) 0 0}
+html[data-plain="on"] .set-group .set-row:last-child, html[data-plain="on"] .set-group .list-row:last-child {border-radius:0 0 var(--mx-c-r) var(--mx-c-r)}
+html[data-plain="on"] .set-row:active, html[data-plain="on"] .list-row:active, html[data-plain="on"] .file-row:active {background:var(--mx-c-acs)}
+html[data-plain="on"] .set-group-title, html[data-plain="on"] .ap-title, html[data-plain="on"] .section-title {color:var(--mx-c-mut);font-weight:600;letter-spacing:.02em}
+html[data-plain="on"] .set-sub, html[data-plain="on"] .set-note, html[data-plain="on"] .fnote, html[data-plain="on"] .row-desc, html[data-plain="on"] .row-meta, html[data-plain="on"] .fmeta {color:var(--mx-c-mut);line-height:1.68}
+html[data-plain="on"] .row-title {font-weight:600;letter-spacing:-.008em;color:var(--mx-c-fg)}
+html[data-plain="on"] .row-meta, html[data-plain="on"] .fmeta, html[data-plain="on"] .repo-stats, html[data-plain="on"] .stat-row, html[data-plain="on"] .badge, html[data-plain="on"] .chip, html[data-plain="on"] .seg button, html[data-plain="on"] .label {font-variant-numeric:tabular-nums}
+/* 按钮：克制的轻渐变，圆角随档位 */
+html[data-plain="on"] .btn, html[data-plain="on"] .btn.sm, html[data-plain="on"] .btn.lg, html[data-plain="on"] .btn-group .btn, html[data-plain="on"] .sheet-foot .btn {
+  border-radius:var(--mx-c-r2);font-weight:600;letter-spacing:.01em;
+  transition:transform .22s var(--mx-c-ease),box-shadow .22s var(--mx-c-ease)}
+html[data-plain="on"] .btn.primary {background-image:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0));
+  box-shadow:0 4px 12px var(--mx-c-acs)}
+html[data-plain="on"] .btn.primary:active {transform:scale(.975);box-shadow:0 1px 4px var(--mx-c-acs)}
+html[data-plain="on"] .btn.danger {color:#d64545}
+/* 控件：胶囊 chip、柔和分段、聚焦环、开关内高光 */
+html[data-plain="on"] .chip, html[data-plain="on"] .badge, html[data-plain="on"] .state, html[data-plain="on"] .ok-badge {border-radius:999px;font-weight:700}
+html[data-plain="on"] .chip.active, html[data-plain="on"] .seg button.active, html[data-plain="on"] .clone-seg button.active {background:var(--mx-c-acs);color:var(--mx-c-ac)}
+html[data-plain="on"] .seg, html[data-plain="on"] .clone-seg, html[data-plain="on"] .search-input, html[data-plain="on"] .input, html[data-plain="on"] .textarea, html[data-plain="on"] .select {border-radius:var(--mx-c-r2)}
+html[data-plain="on"] .input:focus, html[data-plain="on"] .textarea:focus, html[data-plain="on"] .sheet-body .input:focus, html[data-plain="on"] .sheet-body .textarea:focus {
+  border-color:var(--mx-c-ac);box-shadow:0 0 0 3px var(--mx-c-acs)}
+html[data-plain="on"] .input::placeholder, html[data-plain="on"] .textarea::placeholder {color:var(--mx-c-sub)}
+html[data-plain="on"] .switch.on {box-shadow:inset 0 1px 0 var(--mx-c-hi),0 2px 8px var(--mx-c-acs)}
+html[data-plain="on"] .switch, html[data-plain="on"] .switch .knob {transition:transform .22s var(--mx-c-ease),background .22s var(--mx-c-ease)}
+/* 弹层 / toast / 加载 */
+html[data-plain="on"] .sheet {border-radius:calc(var(--mx-c-r) * 1.3) calc(var(--mx-c-r) * 1.3) 0 0}
+html[data-plain="on"] .sheet-mask {background:rgba(0,0,0,.30);backdrop-filter:blur(6px)}
+html[data-plain="on"][data-theme="dark"] .sheet-mask {background:rgba(0,0,0,.6)}
+html[data-plain="on"] .toast {border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.14)}
+html[data-plain="on"] .sheet-head h3 {font-weight:700;letter-spacing:-.015em}
+html[data-plain="on"] .spinner {border-color:var(--mx-c-acs);border-top-color:var(--mx-c-ac)}
+/* 状态 / 内容 / 三态 */
+html[data-plain="on"] .state.open {background:rgba(46,160,67,.12);color:#1a7f37}
+html[data-plain="on"] .state.closed {background:rgba(248,81,73,.11);color:#cf222e}
+html[data-plain="on"] .state.merged {background:rgba(130,80,223,.12);color:#8250df}
+html[data-plain="on"][data-theme="dark"] .state.open, html[data-plain="on"][data-theme="dark"] .state.closed, html[data-plain="on"][data-theme="dark"] .state.merged {filter:saturate(.8)}
+html[data-plain="on"] .md {line-height:1.78}html[data-plain="on"] .md h1, html[data-plain="on"] .md h2, html[data-plain="on"] .md h3 {letter-spacing:-.02em}
+html[data-plain="on"] .md pre, html[data-plain="on"] .code-block, html[data-plain="on"] .code-wrap pre {border-radius:var(--mx-c-r2)}
+html[data-plain="on"] .md code, html[data-plain="on"] .md pre code, html[data-plain="on"] .fp-hint code {border-radius:6px}
+html[data-plain="on"] .comment .bubble {border-radius:var(--mx-c-r)}
+html[data-plain="on"] .diff-body .add, html[data-plain="on"] .diff-body .del {border-radius:3px}
+html[data-plain="on"] .avatar, html[data-plain="on"] .avatar.sq {box-shadow:0 0 0 1px var(--mx-c-line)}
+html[data-plain="on"] .empty svg {opacity:.5}html[data-plain="on"] .empty .d, html[data-plain="on"] .list-end, html[data-plain="on"] .list-loading {color:var(--mx-c-sub)}
+html[data-plain="on"] .skel, html[data-plain="on"] .skel-row, html[data-plain="on"] .mx-skeleton {border-radius:var(--mx-c-r2)}
+/* 动效收敛 + 可访问性 */
+html[data-plain="on"] .fab, html[data-plain="on"] .chip, html[data-plain="on"] .icon-btn, html[data-plain="on"] .card, html[data-plain="on"] .set-row, html[data-plain="on"] .list-row {transition-duration:.22s;transition-timing-function:var(--mx-c-ease)}
+@media (prefers-reduced-motion:reduce){html[data-plain="on"] * {transition-duration:.001s!important;animation-duration:.001s!important}}
+@media (prefers-contrast:more){html[data-plain="on"] .card, html[data-plain="on"] .set-group, html[data-plain="on"] .btn, html[data-plain="on"] .input {border-color:rgba(0,0,0,.35)}}

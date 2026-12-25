@@ -2020,8 +2020,9 @@ var ed = UI.$('#edit', host);
   function appearanceSummary(s) {
     s = s || (window.Store.settings || window.Store.load());
     var theme = { auto: L('settings.appearance.auto'), light: L('settings.appearance.light'), dark: L('settings.appearance.dark') }[s.theme || 'auto'] || '';
-    return [theme, ACC_NAME[s.accent || 'blue'] || '', RAD_NAME[s.radius || 'm'] || '']
-      .filter(Boolean).join(' · ');
+    var arr = [theme, ACC_NAME[s.accent || 'blue'] || '', RAD_NAME[s.radius || 'm'] || ''];
+    if (s.plain === 'on') arr.push(window.I18n.t('朴素模式'));
+    return arr.filter(Boolean).join(' · ');
   }
 
   /** 弹层开着的时候只把那一行的摘要刷掉，不整页重载（重载会把弹层底下的滚动位置也带走） */
@@ -2037,6 +2038,7 @@ var ed = UI.$('#edit', host);
     var accent = s.accent || 'blue';
     var radius = s.radius || 'm';
     var motionOn = s.motion !== 'off';
+    var plainOn = s.plain === 'on';
     var font = String(s.codeFont || 13);
 
     var chips = ACCENTS.map(function (a) {
@@ -2070,6 +2072,10 @@ var ed = UI.$('#edit', host);
             window.I18n.t('动效'),
             motionOn ? window.I18n.t('开：过渡与回弹都在') : window.I18n.t('关：几乎无过渡'),
             'ap-motion', motionOn) +
+          switchItem('paintbrush',
+            window.I18n.t('朴素模式'),
+            plainOn ? window.I18n.t('开：大圆角卡片流与更淡的描边') : window.I18n.t('关：维持现在这套界面'),
+            'ap-plain', plainOn) +
         '</div></div>' +
 
       '<div class="ap-group"><div class="ap-title">' + L('settings.codeFont') + '</div>' +
@@ -2145,6 +2151,15 @@ var ed = UI.$('#edit', host);
               setSwitch(b, !off,
                 window.I18n.t('动效'),
                 !off ? window.I18n.t('开：过渡与回弹都在') : window.I18n.t('关：几乎无过渡'));
+            }
+            if (k === 'ap-plain') {
+              var pon = window.Store.load().plain !== 'on';
+              window.Store.set('plain', pon ? 'on' : 'off');
+              window.App.applyAppearance();
+              setSwitch(b, pon,
+                window.I18n.t('朴素模式'),
+                pon ? window.I18n.t('开：大圆角卡片流与更淡的描边') : window.I18n.t('关：维持现在这套界面'));
+              refreshAppearanceRow();
             }
           };
         });

@@ -2345,6 +2345,9 @@
     "项目看板": "Projects",
     "高级设置": "Advanced settings",
     "（多半是没有管理员权限）": " (most likely missing admin access)",
+    "朴素模式": "Plain mode",
+    "开：大圆角卡片流与更淡的描边": "On: larger cards, lighter strokes",
+    "关：维持现在这套界面": "Off: keep the current look",
     "译": "Translated"
   };
   window.I18N_STRINGS = S;
