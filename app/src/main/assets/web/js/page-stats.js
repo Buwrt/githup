@@ -241,7 +241,7 @@
         go: it.go || (unit === window.I18n.t(' 个仓库') && it.label !== window.I18n.t('其它') ? null : null)
       };
     });
-    return '<div class="card" style="padding:14px">'
+    return '<div class="card mx-p14">'
       + '<div style="font-weight:600;margin-bottom:2px">' + U.esc(title) + '</div>'
       + '<div class="muted tiny" style="margin-bottom:12px">' + U.esc(sub) + '</div>'
       + '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">'
@@ -283,17 +283,17 @@
       var d0 = snaps[0].stars, d1 = snaps[snaps.length - 1].stars;
       var delta = d1 - d0;
       var sign = delta > 0 ? '+' : '';
-      trendHtml = '<div class="card" style="padding:14px">'
-        + '<div style="font-weight:600">Star 总数趋势</div>'
+      trendHtml = '<div class="card mx-p14">'
+        + '<div class="mx-b">Star 总数趋势</div>'
         + '<div class="muted tiny" style="margin:2px 0 10px">已攒 ' + snaps.length + ' 天 · '
         + window.I18n.t("相比起点 ") + sign + U.num(delta) + '</div>'
         + sparkline(vals)
-        + '<div class="muted tiny" style="margin-top:6px">'
+        + '<div class="muted tiny mx-mt6">'
         + U.num(d0) + ' → ' + U.num(d1) + '</div></div>';
     } else {
-      trendHtml = '<div class="card" style="padding:14px">'
-        + '<div style="font-weight:600">Star 总数趋势</div>'
-        + '<div class="muted tiny" style="margin-top:4px">正在攒数据（'
+      trendHtml = '<div class="card mx-p14">'
+        + '<div class="mx-b">Star 总数趋势</div>'
+        + '<div class="muted tiny mx-mt4">正在攒数据（'
         + snaps.length + '/' + TREND_MIN + '）。'
         + window.I18n.t("GitHub 不提供历史数据，只能自己一天记一笔 —— 再来几天就能看到曲线了。</div></div>");
     }

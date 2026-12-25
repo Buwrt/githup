@@ -659,3 +659,117 @@ html[data-motion="off"] *::after {
 /* 面板里的分组卡片贴弹层自己的边距，不套设置页那套 12px 外缩 */
 #sheet-root .ap-group .set-group { margin-left: 0; margin-right: 0; }
 .ap-group .seg { margin: 0 2px; }
+
+/* ============================================================
+ * 组件层（P3）：tokens 补齐 + 语义 class + 六态 + 三态 + 排印/图标/层级
+ * ------------------------------------------------------------
+ * 只追加，不修改上方覆盖层任何一行；删掉 index.html 最后那行即整体回滚。
+ * 收编规则：高频 inline style 已换成 .mx-* 语义类（153 处 / 11 个 js）。
+ * 六态：默认 / 按下 / 禁用 / 加载 / 错误 / 选中
+ * 三态：空态 / 骨架 / 错误页，统一一套
+ * ============================================================ */
+:root {
+  /* 间距栅格 4/8/12/16/24 */
+  --mx-sp1: 4px; --mx-sp2: 8px; --mx-sp3: 12px; --mx-sp4: 16px; --mx-sp6: 24px;
+  --mx-tap: 44px;                       /* 最小点击区 */
+  --mx-dur: .22s;                       /* 四类动效统一时长 */
+  --mx-ease: var(--ease-mi);
+  --mx-elev1: 0 1px 2px rgba(0,0,0,.04), 0 6px 18px rgba(0,0,0,.06);
+  --mx-elev2: 0 16px 40px rgba(0,0,0,.14);
+  /* 卡片层级：底色 / 抬升 / 悬浮，深色下由下方覆盖 */
+  --mx-layer0: var(--canvas);
+  --mx-layer1: var(--bg);
+  --mx-layer2: rgba(0,0,0,.035);
+}
+html[data-theme="dark"] {
+  --mx-elev1: 0 1px 2px rgba(0,0,0,.50), 0 6px 18px rgba(0,0,0,.42);
+  --mx-elev2: 0 16px 40px rgba(0,0,0,.55);
+  --mx-layer2: rgba(255,255,255,.055); /* 深色不用纯白抬升，用亮度 */
+}
+
+/* ---------- 语义类：收编 inline style 用 ---------- */
+.mx-p14 { padding: 14px; }
+.mx-p12 { padding: 12px; }
+.mx-p10-12 { padding: 10px 12px; }
+.mx-card { padding: 14px; margin-bottom: 12px; }
+.mx-card-top { padding: 14px; margin-top: 12px; }
+.mx-mt12 { margin-top: 12px; }
+.mx-mt10 { margin-top: 10px; }
+.mx-mt8 { margin-top: 8px; }
+.mx-mt6 { margin-top: 6px; }
+.mx-mt4 { margin-top: 4px; }
+.mx-b { font-weight: 600; }
+.mx-tl { text-align: left; }
+.mx-lh17 { line-height: 1.7; }
+.mx-lh16 { line-height: 1.6; }
+.mx-g6 { gap: 6px; }
+.mx-danger { color: var(--danger); }
+.mx-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+/* ---------- 六态 ---------- */
+/* 按下 */
+.btn:active, .icon-btn:active, .mx-pressed { transform: scale(.97); }
+.btn, .icon-btn, .seg-btn, .chip, .switch { transition: transform var(--mx-dur) var(--mx-ease),
+  background var(--mx-dur) var(--mx-ease), border-color var(--mx-dur) var(--mx-ease); }
+/* 禁用 */
+.btn:disabled, .btn.disabled, .mx-disabled { opacity: .45; pointer-events: none; }
+/* 加载：按钮内小转圈，不换文案 */
+.btn.loading, .mx-loading { color: transparent !important; position: relative; pointer-events: none; }
+.btn.loading::after, .mx-loading::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 15px; height: 15px; margin: -8px 0 0 -8px;
+  border: 2px solid currentColor; border-top-color: transparent;
+  border-radius: 50%; color: var(--fg-muted);
+  animation: mx-spin .7s linear infinite;
+}
+@keyframes mx-spin { to { transform: rotate(360deg); } }
+/* 错误 */
+.mx-err, .input.err, .textarea.err { border-color: var(--danger) !important; color: var(--danger); }
+/* 选中 */
+.mx-selected, .set-row.selected, .chip.on, .seg-btn.on {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+/* 最小点击区 */
+.btn, .icon-btn, .seg-btn, .set-row, .list-row { min-height: var(--mx-tap); }
+
+/* ---------- 三态统一：空 / 骨架 / 错误 ---------- */
+.mx-state { padding: 16px; text-align: center; color: var(--fg-muted); font-size: calc(13px * var(--ui-scale, 1)); line-height: 1.7; }
+.mx-empty { padding: 16px; text-align: center; }
+.mx-empty .t { font-size: calc(15px * var(--ui-scale, 1)); font-weight: 600; color: var(--fg); }
+.mx-skeleton, .mx-skel {
+  background: linear-gradient(90deg, var(--skeleton) 25%, var(--mx-layer2) 37%, var(--skeleton) 63%);
+  background-size: 400% 100%; border-radius: var(--radius);
+  animation: mx-shimmer 1.4s ease infinite;
+}
+@keyframes mx-shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+.mx-error { padding: 14px; border-radius: var(--radius); background: var(--danger-subtle); color: var(--danger); line-height: 1.7; }
+
+/* ---------- 排印 / 图标 / 层级 ---------- */
+/* 字阶三档字重 400/600/700；大标题沿用覆盖层 .appbar-title / .login-title */
+.mx-title { font-size: calc(20px * var(--ui-scale, 1)); font-weight: 700; letter-spacing: -.02em; line-height: 1.3; }
+.mx-sub { font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--fg-muted); line-height: 1.6; }
+/* 图标：统一圆头/圆角连接与线宽，尺寸仍由 icon(name, size) 决定，不破坏布局 */
+.ico svg, .btn svg, .set-row svg, .chip svg, .mx-ico svg {
+  stroke-linecap: round; stroke-linejoin: round;
+}
+html[data-theme="dark"] .ico svg, html[data-theme="dark"] .set-row svg { opacity: .92; }
+/* 数字等宽：Star 数、版本号、行号不跳动 */
+.mx-num, .stat-num, .lg-num, .ap-title, .set-sub, .set-note { font-variant-numeric: tabular-nums; }
+/* 层级：组件预览页与新增卡片用变量取层级，旧卡片不动，零回归 */
+.mx-layer0 { background: var(--mx-layer0); }
+.mx-layer1 { background: var(--mx-layer1); box-shadow: var(--mx-elev1); }
+.mx-layer2 { background: var(--mx-layer2); box-shadow: var(--mx-elev2); }
+html[data-theme="dark"] .mx-layer1 { color: var(--fg); }
+
+/* ---------- 组件预览页专用 ---------- */
+.mx-wrap { flex-wrap: wrap; }
+.mx-lab-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.mx-lab-sw {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--fg-muted);
+}
+.mx-lab-sw i {
+  width: 14px; height: 14px; display: block;
+  border-radius: 4px; border: 1px solid var(--border);
+}
+.mx-ico { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; }

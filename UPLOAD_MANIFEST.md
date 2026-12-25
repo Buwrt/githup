@@ -15,48 +15,50 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`bb6f84371c27ef4cbd01419f3400c13af8d5efbef408fa3a0ee41e97050266fe`
-- APK 大小：`1415263` B
-- 源码指纹 `src_sha256`：`d2f8e24a03c991234185aba12aa035ed06c3822fffc068118ce7cd73f9b14ed0`
+- APK SHA-256：`f5b53f17288288076b654d144d87ccb6a0e03ab2f4bd7e459d3a7064a16b0395`
+- APK 大小：`1420067` B
+- 源码指纹 `src_sha256`：`76bfbdd745c4951fcb3d135d87c8a4271da9b0ca307d4577323b136931ef01e9`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**不存在的接口：功能全部取消；打折的真接口：必须制作在合适位置**
+**完整组件库落地：从「刷了漆」到「每个控件同一套规矩」**
 
-### 一、整段取消（不换名续做）
+### 一、tokens 补齐（组件层）
 
-| 取消的功能 | 原本的问题 |
-|---|---|
-| 讨论「锁定 / 解锁」 | 当初用的 `lockDiscussion` / `unlockDiscussion`
-  在 GraphQL Mutation 里不存在；上一轮换成了 `lockLockable`，本轮按口径整个删掉 |
-| Copilot「任务状态」（列表 / 详情） | 当初用的
-  `/repos/.../copilot/agent-tasks` 不存在；上一轮换成了
-  `/agents/repos/.../tasks`，本轮按口径整个删掉 |
+`css/miuix.css` 从单张覆盖层升级为组件层：间距栅格 4/8/12/16/24、
+最小点击区 44dp、统一缓动 `cubic-bezier(.2,0,0,1)` 与时长、双层阴影、
+深色三级层级变量（底色 / 抬升 / 悬浮，深色用亮度不用纯白）。
+原有 HyperOS 色板、六色强调色、三档圆角、动效开关、深浅双主题全部保留。
 
-连带清掉：菜单项、mutation 常量、`viewerCanLock` 查询字段、`data-ct` 绑定、
-讨论页标题里的「锁定」字样、8 条废弃英文词条。
+### 二、收编 inline style（最大杠杆）
 
-### 二、打折但真实存在的接口：保留 + 放到合适位置
+11 个前端 js、153 处高频内联样式换成语义 `.mx-*` 类：
+`padding:14px` → `.mx-p14`，`padding:14px;margin-bottom:12px` → `.mx-card`，
+`margin-top:12px` → `.mx-mt12`，`font-weight:600` → `.mx-b` 等。
+白名单精确匹配、不碰逻辑、幂等；收编后 0 处白名单旧 inline 残留。
 
-| 能力 | 入口位置（页顶新增能力指引条写明） |
-|---|---|
-| Projects 上移/下移、取消归档、编辑草稿 | 项目看板 → 点条目 → 菜单 |
-| Projects 字段管理、视图设置 | 项目看板 → ⋯ 项目操作 |
-| 代码搜索命中片段（text-match） | 代码搜索页，结果卡片直接显示 |
-| Codespaces 转发端口 / 改可见性 | Codespaces 页 → 点某个 Codespace → 转发的端口 |
-| Copilot 启动任务（模型 / 自定义代理 / 自动开 PR） | Copilot 页 →「启动任务」页签 |
+### 三、六态 / 三态 / 排印
 
-四个页面顶部统一加一条能力指引，用户不用猜藏在哪层弹层里。
+- 六态：默认 / 按下 / 禁用 / 加载（按钮内转圈）/ 错误 / 选中
+- 三态：空态 / 骨架（shimmer）/ 错误页，统一一套 class
+- 排印：字阶与 400/600/700 三档字重；图标统一圆头圆角连接与线宽；
+  Star 数、版本号、行号 `tabular-nums` 等宽不跳动
 
-保留：指派 Issue 给 Copilot（官方 `copilot-swe-agent[bot]`）、
-Discussions 全套、Insights、Security、高级设置、PR 完整形态、
-设备锁双通道、归类修正、MIUIX 视觉层等全部不变。
+### 四、组件预览页（P3 唯一可验收的交付）
 
-官网没开放接口的 Copilot Chat、真·服务器推送、远程登出会话、
-Wiki/blame/compare、Projects 工作流仍不摆假按钮。
+设置 → 外观 →「组件预览」，顶层路由 `/componentlab`：
+8 个 tokens 色块、八类控件、六态、三态、图标、等宽数字、三级层级全摆一页；
+chip / 设置行可点切选中态，「演示加载 2 秒」看加载态。
+以后改 tokens 先在这一页验全站；深浅色/强调色/圆角在外观面板改完回来即时对照。
 
-验证：52 项静态断言 + 9 个页面 jsdom 渲染冒烟全过，`node --check` 全过。
+补 39 条英文词条，英文界面不冒中文。
+
+保留：官网功能完整形态、接口取消口径、设备锁双通道、归类修正、下载/日志/更新链路全不动。
+`index.html` 仍把 `css/miuix.css` 放在最后引入，删一行可整体回滚。
+
+验证：26 项断言 + 10 页 jsdom 渲染冒烟 + 33 个 js `node --check` 全过，
+CSS 花括号平衡、guard 41 条自洽。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

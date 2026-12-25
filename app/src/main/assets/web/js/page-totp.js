@@ -379,13 +379,13 @@
           '<textarea id="tp-secret" rows="3" spellcheck="false" ' +
             'placeholder="' + window.I18n.t("粘贴 Base32 密钥，或 otpauth:// 链接&#10;支持 Google Authenticator 导出链接") + '"></textarea></label>' +
         '<div class="totp-hint" id="tp-hint">密钥就是网站上那一串字母数字，通常在二维码下面。</div>' +
-        '<button class="btn block" id="tp-live" style="margin-top:8px">' +
+        '<button class="btn block mx-mt8" id="tp-live">' +
           '<span class="tp-scan-ico">⛶</span> 扫一扫（对准二维码）</button>' +
-        '<button class="btn block" id="tp-scan" style="margin-top:8px">' +
+        '<button class="btn block mx-mt8" id="tp-scan">' +
           '<span class="tp-scan-ico">▣</span> 从图片识别二维码</button>' +
-        '<button class="btn block" id="tp-paste" style="margin-top:8px">从剪贴板粘贴</button>' +
-        (!isNew ? '<button class="btn block" id="tp-import" style="margin-top:8px">导入恢复密钥（txt）</button>' : '') +
-        '<button class="btn block" id="tp-help2" style="margin-top:8px">怎么找到密钥？</button>' +
+        '<button class="btn block mx-mt8" id="tp-paste">从剪贴板粘贴</button>' +
+        (!isNew ? '<button class="btn block mx-mt8" id="tp-import">导入恢复密钥（txt）</button>' : '') +
+        '<button class="btn block mx-mt8" id="tp-help2">怎么找到密钥？</button>' +
         '<div class="totp-row2">' +
           '<label class="totp-field"><span class="lb">发行方</span>' +
             '<input id="tp-issuer" type="text" placeholder="' + window.I18n.t("如 GitHub") + '" value="' + U.esc(a.issuer) + '"></label>' +

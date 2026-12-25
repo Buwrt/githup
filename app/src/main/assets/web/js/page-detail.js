@@ -244,8 +244,8 @@
 
       var st = pr.mergeable_state || '';
       var warn = '';
-      if (st === 'dirty') warn = '<div class="fnote" style="color:var(--danger)">' + window.icon('alert', 12) + ' 该分支与目标分支存在冲突，需要先解决冲突</div>';
-      else if (st === 'blocked') warn = '<div class="fnote" style="color:var(--danger)">' + window.icon('alert', 12) + ' 被分支保护规则阻止（缺少必需的检查或评审）</div>';
+      if (st === 'dirty') warn = '<div class="fnote mx-danger">' + window.icon('alert', 12) + ' 该分支与目标分支存在冲突，需要先解决冲突</div>';
+      else if (st === 'blocked') warn = '<div class="fnote mx-danger">' + window.icon('alert', 12) + ' 被分支保护规则阻止（缺少必需的检查或评审）</div>';
       else if (st === 'behind') warn = '<div class="fnote">' + window.icon('alert', 12) + ' 分支落后于目标分支，建议先更新</div>';
       else if (st === 'unstable') warn = '<div class="fnote">' + window.icon('alert', 12) + ' 有检查未通过，仍可合并</div>';
       else if (pr.mergeable === false) warn = '<div class="fnote">' + window.icon('alert', 12) + ' GitHub 正在计算合并状态，请稍后再试</div>';
@@ -816,7 +816,7 @@
         U.esc(text) + '</div>' +
         '<div class="field"><textarea class="textarea" id="ic" style="min-height:110px" placeholder="' + window.I18n.t("写下你的意见") + '">' + U.esc(old) + '</textarea></div>' +
         '<div class="muted tiny">提交后会随本次评审一起发出（现在还不会发给对方）。</div>' +
-        (idx >= 0 ? '<button class="btn danger" id="icdel" style="margin-top:8px">删除这条评论</button>' : ''),
+        (idx >= 0 ? '<button class="btn danger mx-mt8" id="icdel">删除这条评论</button>' : ''),
       foot: '<button class="btn" data-no>取消</button><button class="btn primary" data-yes>加入评审</button>',
       onMount: function () {
         var ta = root.querySelector('#ic');
@@ -886,7 +886,7 @@
             '<span class="row-desc">' + U.esc(String(c.body).substring(0, 100)) + '</span></span>' +
             '<button class="btn sm" data-rm="' + i + '">移除</button></div>';
         }).join('') + '</div></div>' : '<div class="muted tiny">没有行内评论。可在「文件改动」里点任意一行添加。</div>') +
-      '<div class="muted tiny" style="margin-top:8px">' +
+      '<div class="muted tiny mx-mt8">' +
       (ev === 'COMMENT' ? window.I18n.t("仅评论不会改变该 PR 的评审状态。") : '') + '</div>';
     UI.sheet({
       title: window.I18n.t("评审拉取请求"), body: body,
@@ -960,7 +960,7 @@
           '<span class="diff-del">-' + (c.stats ? c.stats.deletions : 0) + '</span>' +
           '<span>' + window.icon('git-commit', 13) + (c.parents ? c.parents.length : 0) + window.I18n.t(" 个父提交</span>") +
           '</div></div>' +
-          ((c.commit.message || '').split('\n').length > 1 ? '<div class="card" style="margin:12px"><div class="md" style="padding:12px">' +
+          ((c.commit.message || '').split('\n').length > 1 ? '<div class="card" style="margin:12px"><div class="md mx-p12">' +
             U.esc((c.commit.message || '').split('\n').slice(1).join('\n').trim()) + '</div></div>' : '') +
           '<div id="cbody"></div>';
         var b = UI.$('#cbody', host);
@@ -1090,7 +1090,7 @@
           window.I18n.t("<span>发布于 ") + U.date(rel.published_at) + '</span>' +
           '<span class="chip mono">' + window.icon('tag', 12) + U.esc(rel.tag_name) + '</span>' +
           (rel.prerelease ? '<span class="chip">预览版</span>' : '') + '</div></div>' +
-          '<div class="card"><div class="md" style="padding:14px" id="rbody"></div></div>' +
+          '<div class="card"><div class="md mx-p14" id="rbody"></div></div>' +
           (rel.assets && rel.assets.length ? '<div class="section-title">' + window.icon('package', 14) + ' 附件（' + rel.assets.length + '）</div><div class="list">' +
             rel.assets.map(function (a) {
               /* data-repo：来源钉死在这一行上，点它就只会绑这个仓库 */
@@ -1172,7 +1172,7 @@
           '<div class="row-meta"><span>' + window.icon('git-branch', 13) + U.esc(run.head_branch) + '</span>' +
           '<span>' + window.icon('clock', 13) + U.timeAgo(run.created_at) + '</span>' +
           '<span>#' + run.run_number + '</span></div></div>' +
-          '<div class="rowflex mt8" style="gap:6px">' +
+          '<div class="rowflex mt8 mx-g6">' +
           '<button class="btn sm primary" data-runlogs="1">' + window.icon('terminal', 13) + ' 查看完整日志</button>' +
           '<button class="btn sm" data-runweb="' + U.esc(run.html_url || '') + '">' + window.icon('link-external', 13) + ' 网页</button>' +
           '</div>' +
@@ -1182,9 +1182,9 @@
               var c = s === 'success' ? 'var(--success)' : s === 'failure' ? 'var(--danger)' : 'var(--attention)';
               return '<div class="list-row static" style="flex-direction:column;align-items:stretch">' +
                 '<div class="rowflex"><span style="color:' + c + '">' + window.icon(s === 'success' ? 'check-circle-fill' : s === 'failure' ? 'x-circle-fill' : 'play', 15) + '</span>' +
-                '<span class="grow" style="font-weight:600">' + U.esc(j.name) + '</span>' +
+                '<span class="grow mx-b">' + U.esc(j.name) + '</span>' +
                 '<span class="muted tiny">' + U.esc(dur(j.started_at, j.completed_at)) + '</span></div>' +
-                ((j.steps || []).length ? '<div class="rs-steps" style="margin-top:8px">' +
+                ((j.steps || []).length ? '<div class="rs-steps mx-mt8">' +
                   '<div class="rs-cap">' + window.I18n.t('步骤') + ' (' + j.steps.length + ')' +
                   '<span class="muted tiny">' + window.I18n.t('点步骤展开日志') + '</span></div>' +
                   j.steps.map(function (s2, si) {
@@ -1202,7 +1202,7 @@
                     '<div class="rs-body lg2-lines" data-rsbody="' + key + '" style="display:none"></div>' +
                   '</div>';
                 }).join('') + '</div>' : '') +
-                '<div class="rowflex mt8" style="gap:6px">' +
+                '<div class="rowflex mt8 mx-g6">' +
                 '<button class="btn sm" data-log="' + U.esc(j.id) + '">' + window.icon('terminal', 13) + ' 查看日志</button>' +
                 '<button class="btn sm" data-rsall="' + U.esc(j.id) + '">' + window.icon('unfold', 13) + ' 展开步骤日志</button>' +
                 (s === 'failure' || s === 'in_progress' ? '<button class="btn sm" data-rerun="' + j.id + '">重新运行</button>' : '') +
@@ -1356,12 +1356,12 @@
             }
             box.style.display = 'block';
             b.innerHTML = window.icon('fold', 13) + ' 收起步骤日志';
-            box.innerHTML = '<div class="rs-cap" style="margin-top:8px">' +
+            box.innerHTML = '<div class="rs-cap mx-mt8">' +
               window.I18n.t('完整日志（按组折叠，默认全部展开）') + '</div>' +
               '<div class="lg2-empty">' + window.I18n.t('正在读取日志…') + '</div>';
             rsLoad(jid, function (gs, err) {
               if (err) { box.innerHTML = '<div class="lg2-empty">' + U.esc(err) + '</div>'; return; }
-              box.innerHTML = '<div class="rs-cap" style="margin-top:8px">' +
+              box.innerHTML = '<div class="rs-cap mx-mt8">' +
                 window.I18n.t('完整日志') + ' · ' + gs.length + ' ' + window.I18n.t('组') + '</div>' +
                 '<div class="rs-groups">' + rsGroupHtml(gs) + '</div>';
               UI.$$('[data-rsgopen]', box).forEach(function (h) {

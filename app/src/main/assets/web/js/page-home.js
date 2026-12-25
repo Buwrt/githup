@@ -756,18 +756,18 @@
       case 'IssuesEvent': iconName = 'issue-opened';
         head = whoHtml + ' ' + (p.action === 'closed' ? window.I18n.t('关闭') : p.action === 'reopened' ? window.I18n.t('重新打开') : window.I18n.t('创建')) + window.I18n.t(" 议题 ") +
           '<a href="#/' + U.esc(repo) + '/issues/' + (p.issue && p.issue.number) + '">#' + (p.issue && p.issue.number) + '</a> 于 ' + repoHtml;
-        if (p.issue) extra = '<div class="muted" style="margin-top:4px">' + U.esc(U.excerpt ? window.MD.excerpt(p.issue.title, 90) : p.issue.title) + '</div>';
+        if (p.issue) extra = '<div class="muted mx-mt4">' + U.esc(U.excerpt ? window.MD.excerpt(p.issue.title, 90) : p.issue.title) + '</div>';
         break;
       case 'IssueCommentEvent': iconName = 'comment';
         head = whoHtml + window.I18n.t(" 评论了议题 ") + '<a href="#/' + U.esc(repo) + '/issues/' + (p.issue && p.issue.number) + '">#' + (p.issue && p.issue.number) + '</a> 于 ' + repoHtml;
-        if (p.comment) extra = '<div class="muted" style="margin-top:4px">' + U.esc(window.MD.excerpt(p.comment.body, 110)) + '</div>';
+        if (p.comment) extra = '<div class="muted mx-mt4">' + U.esc(window.MD.excerpt(p.comment.body, 110)) + '</div>';
         break;
       case 'PullRequestEvent': iconName = p.payload ? 'git-pull-request' : 'git-pull-request';
         var pr = p.pull_request || {};
         iconName = pr.merged ? 'git-merge' : p.action === 'closed' ? 'git-pull-request' : 'git-pull-request';
         head = whoHtml + ' ' + (p.action === 'closed' ? (pr.merged ? window.I18n.t('合并') : window.I18n.t('关闭')) : p.action === 'opened' ? window.I18n.t('创建') : window.I18n.t("更新")) + ' PR ' +
           '<a href="#/' + U.esc(repo) + '/pull/' + pr.number + '">#' + pr.number + '</a> 于 ' + repoHtml;
-        if (pr.title) extra = '<div class="muted" style="margin-top:4px">' + U.esc(window.MD.excerpt(pr.title, 90)) + '</div>';
+        if (pr.title) extra = '<div class="muted mx-mt4">' + U.esc(window.MD.excerpt(pr.title, 90)) + '</div>';
         break;
       case 'PullRequestReviewEvent': iconName = 'check'; head = whoHtml + ' 评审了 PR <a href="#/' + U.esc(repo) + '/pull/' + (p.pull_request && p.pull_request.number) + '">#' + (p.pull_request && p.pull_request.number) + '</a> 于 ' + repoHtml; break;
       case 'PullRequestReviewCommentEvent': iconName = 'comment'; head = whoHtml + window.I18n.t(" 评论了 PR 代码 于 ") + repoHtml; break;
@@ -968,7 +968,7 @@
     },
     render: function (ctx, host) {
       var mode = ctx.query.read === '1' ? 'read' : (ctx.query.all === '1' ? 'all' : 'unread');
-      host.innerHTML = '<div class="seg-wrap" style="padding:10px 12px">' +
+      host.innerHTML = '<div class="seg-wrap mx-p10-12">' +
         UI.seg('nseg', [{ key: 'unread', label: window.I18n.t("未读") }, { key: 'read', label: window.I18n.t("已读") }, { key: 'all', label: window.I18n.t('全部') }], mode) +
         '</div><div id="nlist">' + UI.skeleton(4) + '</div>';
       UI.$$('#nseg button', host).forEach(function (b) {
@@ -2308,7 +2308,7 @@
       var per = explorePeriod(range);
 
       host.innerHTML =
-        '<div class="seg-wrap" style="padding:10px 12px">' + UI.seg('eseg', [
+        '<div class="seg-wrap mx-p10-12">' + UI.seg('eseg', [
           { key: 'daily', label: window.I18n.t("今日") }, { key: 'weekly', label: window.I18n.t("本周") }, { key: 'monthly', label: window.I18n.t("本月") }], range) + '</div>' +
         '<div class="chips" id="langs">' + ['', 'TypeScript', 'JavaScript', 'Python', 'Go', 'Rust', 'Java', 'Kotlin', 'Swift', 'C++', 'Vue', 'HTML'].map(function (l) {
           return '<span class="chip' + (lang === l ? ' active' : '') + '" data-l="' + U.esc(l) + '">' + (l || '全部语言') + '</span>';
@@ -2386,7 +2386,7 @@
       render: function (ctx, host) {
         if (!window.Session.isLogin) return needLogin(host);
         var state = ctx.query.state || 'open';
-        host.innerHTML = '<div class="seg-wrap" style="padding:10px 12px">' +
+        host.innerHTML = '<div class="seg-wrap mx-p10-12">' +
           UI.seg('mseg', [{ key: 'open', label: window.I18n.t('待处理') }, { key: 'closed', label: window.I18n.t('已完成') }, { key: 'all', label: window.I18n.t('全部') }], state) +
           '</div><div id="mlist">' + UI.skeleton(4) + '</div>';
         UI.$$('#mseg button', host).forEach(function (b) {

@@ -21,6 +21,7 @@
  *   九、PR：改动文件、diff、编辑/新建/删除文件、行内评论、suggestion、
  *      审阅（批准/请求修改/评论）、解决对话、请求审阅者、合并/开关
  *   十、设备锁：BiometricPrompt + 系统锁屏备用 + 遮罩防绕过
+ *   十一、组件预览页：完整组件库的验收页（设置 → 外观 → 组件预览）
  *
  * 官网没给第三方开放接口的，按用户口径一律不制作（不摆说明卡、不摆假按钮）：
  *   Copilot Chat 对话、真·服务器推送、远程登出会话、Wiki/blame/compare、
@@ -46,22 +47,22 @@ function openWeb(u) {
 }
 function repoWeb(ctx, tail) { return 'https://github.com/' + full(ctx) + (tail || ''); }
 function head(title, sub) {
-  return '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-size:18px;font-weight:600">' + esc(title) + '</div>' +
-    '<div class="tiny muted" style="margin-top:6px">' + esc(sub || '') + '</div></div>';
+  return '<div class="card mx-card"><div style="font-size:18px;font-weight:600">' + esc(title) + '</div>' +
+    '<div class="tiny muted mx-mt6">' + esc(sub || '') + '</div></div>';
 }
 function note(msg) { return '<div class="set-note" style="margin:10px 0;line-height:1.7">' + esc(msg) + '</div>'; }
 /* 打折能力的位置指引：真实接口不能只藏在菜单里，页面顶部直接写明去哪点。 */
-function capBar(msg) { return '<div class="card" style="padding:10px 12px;margin-bottom:12px"><div class="tiny muted" style="line-height:1.7">' + esc(msg) + '</div></div>'; }
+function capBar(msg) { return '<div class="card" style="padding:10px 12px;margin-bottom:12px"><div class="tiny muted mx-lh17">' + esc(msg) + '</div></div>'; }
 function fail(box, e, why) {
   var raw = errText(e);
   var hint = /403|FORBIDDEN|INSUFFICIENT/i.test(raw) ? t('这个操作需要相应权限，检查令牌权限范围后重试。')
     : /404|NOT_FOUND/i.test(raw) ? t('这个仓库可能没开启该功能，或该功能不适用。')
     : /429|RATE_LIMIT|限流/i.test(raw) ? t('请求太频繁了，稍等一会儿再试。')
     : t('网络或接口暂时没响应，稍后下拉刷新重试。');
-  box.innerHTML = head(why || t('打不开')) + '<div class="card" style="padding:14px">' +
-    '<div style="line-height:1.7">' + esc(hint) + '</div>' +
+  box.innerHTML = head(why || t('打不开')) + '<div class="card mx-p14">' +
+    '<div class="mx-lh17">' + esc(hint) + '</div>' +
     '<div class="tiny muted" style="margin-top:8px;line-height:1.6">' + esc(t('403 = 没有权限或没登录；404 = 仓库没开这个功能或接口不适用；429 = 限流。')) + '</div>' +
-    '<details style="margin-top:10px"><summary class="tiny muted">' + esc(t('技术细节')) + '</summary>' +
+    '<details class="mx-mt10"><summary class="tiny muted">' + esc(t('技术细节')) + '</summary>' +
     '<div class="tiny muted" style="margin-top:6px;word-break:break-all;font-family:monospace">' + esc(raw) + '</div></details></div>';
 }
 function goRepo(ctx, tab) { window.Router.go('/' + full(ctx) + (tab ? '/' + tab : '')); }
@@ -105,11 +106,11 @@ function bindSeg(host, id, fn) {
   }; });
 }
 function rows(list, renderOne, emptyText) {
-  if (!list || !list.length) return '<div class="card" style="padding:16px;text-align:center"><div class="muted tiny">' + esc(emptyText || '暂无内容') + '</div></div>';
+  if (!list || !list.length) return '<div class="card mx-empty"><div class="muted tiny">' + esc(emptyText || '暂无内容') + '</div></div>';
   return '<div class="set-group">' + list.map(renderOne).join('') + '</div>';
 }
 function row(title, sub, attrs) {
-  return '<button class="set-row" ' + (attrs || '') + '><span class="k grow" style="text-align:left"><b>' + title + '</b>' +
+  return '<button class="set-row" ' + (attrs || '') + '><span class="k grow mx-tl"><b>' + title + '</b>' +
     (sub ? '<span class="set-sub">' + sub + '</span>' : '') + '</span>' + window.icon('chevron-right', 16) + '</button>';
 }
 function gql(q, v) { return window.API.graphql(q, v || {}); }
@@ -166,8 +167,8 @@ function confirmThen(title, msg, btn, danger, fn) {
     render: function (ctx, host) {
       host.innerHTML = head(t('讨论'), full(ctx) + ' · ' + t('发帖 / 回复 / 表情 / 投票 / 标签 / 开关 / 答案')) +
         '<div id="de-seg"></div>' +
-        '<div class="card" style="padding:10px;margin-top:10px"><div class="rowflex" style="gap:6px"><input class="input grow" id="de-q" placeholder="' + esc(t('搜讨论（留空为列表）')) + '"><button class="btn" id="de-go">' + window.icon('search', 14) + '</button></div></div>' +
-        '<div id="de-list" style="margin-top:12px"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>' +
+        '<div class="card" style="padding:10px;margin-top:10px"><div class="rowflex mx-g6"><input class="input grow" id="de-q" placeholder="' + esc(t('搜讨论（留空为列表）')) + '"><button class="btn" id="de-go">' + window.icon('search', 14) + '</button></div></div>' +
+        '<div class="mx-mt12" id="de-list"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>' +
         '<button class="btn primary block mt12" id="de-new">' + window.icon('plus', 14) + ' ' + esc(t('发起讨论')) + '</button>';
       var cats = [], repoId = '', all = [], curCat = '', curSort = 'UPDATED_AT', curStatus = 'all';
       var listHost = UI.$('#de-list', host), segHost = UI.$('#de-seg', host);
@@ -258,7 +259,7 @@ function confirmThen(title, msg, btn, danger, fn) {
         function draw(d) {
           state.d = d; state.comments = (d.comments && d.comments.nodes) || [];
           var labs = ((d.labels && d.labels.nodes) || []).map(function (l) { return esc(l.name); }).join(' · ');
-          var html = '<div class="card" style="padding:14px">' +
+          var html = '<div class="card mx-p14">' +
             '<div style="font-size:16px;font-weight:600">' + esc(d.title) + '</div>' +
             '<div class="tiny muted" style="margin:6px 0 12px">' + esc((d.author && d.author.login) || '') + ' · ' + esc(shortDate(d.createdAt)) +
             ' · ' + esc((d.category && d.category.name) || '') +
@@ -267,7 +268,7 @@ function confirmThen(title, msg, btn, danger, fn) {
             (labs ? ' · ' + labs : '') + '</div>' +
             '<div style="line-height:1.7;white-space:pre-wrap">' + esc(d.bodyText || d.body || '') + '</div>' + reactBar(d.reactionGroups, d.id) + '</div>';
           if (d.poll && d.poll.options) {
-            html += '<div class="card" style="padding:14px;margin-top:12px"><b>' + esc(t('投票')) + '</b><div class="tiny muted">' + esc(d.poll.question || '') + '</div>' +
+            html += '<div class="card mx-card-top"><b>' + esc(t('投票')) + '</b><div class="tiny muted">' + esc(d.poll.question || '') + '</div>' +
               d.poll.options.nodes.map(function (o) {
                 return '<button class="btn block mt12" data-poll="' + esc(o.id) + '"' + (o.viewerHasVoted ? ' disabled' : '') + '>' +
                   esc(o.option) + ' · ' + (o.totalVotes || 0) + ' ' + esc(t('票')) + '</button>';
@@ -409,7 +410,7 @@ function confirmThen(title, msg, btn, danger, fn) {
       var labs = (r.repository && r.repository.labels && r.repository.labels.nodes) || [];
       var cur = ((d.labels && d.labels.nodes) || []).map(function (x) { return x.id; });
       UI.sheet({ title: t('管理标签'), body: '<div class="set-group">' + labs.map(function (l) {
-        return '<button class="set-row" data-lab="' + esc(l.id) + '"><span class="k grow" style="text-align:left">' + esc(l.name) + '</span>' +
+        return '<button class="set-row" data-lab="' + esc(l.id) + '"><span class="k grow mx-tl">' + esc(l.name) + '</span>' +
           '<span class="tiny">' + (cur.indexOf(l.id) >= 0 ? esc(t('已加')) : esc(t('点击添加'))) + '</span></button>';
       }).join('') + '</div>', foot: '<button class="btn" data-no>' + esc(t('完成')) + '</button>',
       onMount: function (el, close) {
@@ -436,30 +437,30 @@ function confirmThen(title, msg, btn, danger, fn) {
         segBar('in-seg', [{ key: 'traffic', label: t('流量') }, { key: 'pulse', label: 'Pulse' },
           { key: 'contributors', label: t('贡献者') }, { key: 'code', label: t('代码频率') },
           { key: 'deps', label: t('依赖图') }, { key: 'community', label: t('社区') }], 'traffic') +
-        '<div id="in-box" style="margin-top:12px"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>';
+        '<div class="mx-mt12" id="in-box"><div class="muted tiny">' + esc(t('加载中…')) + '</div></div>';
       var box = UI.$('#in-box', host), cur = 'traffic';
       function bar(title, arr, field, color) {
         if (!arr || !arr.length) return '';
         var max = Math.max.apply(null, arr.map(function (x) { return +((field ? x[field] : x) || 0); })) || 1;
-        return '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(title) + '</b>' +
+        return '<div class="card mx-card"><b>' + esc(title) + '</b>' +
           '<div style="display:flex;align-items:flex-end;height:90px;gap:2px;margin-top:10px">' + arr.slice(-52).map(function (x) {
             var v = +(field ? x[field] : x) || 0, h = Math.max(2, Math.round(v / max * 84));
             return '<div title="' + esc(v) + '" style="flex:1;height:' + h + 'px;background:' + (color || 'var(--accent)') + ';border-radius:3px 3px 0 0;opacity:.85"></div>';
-          }).join('') + '</div><div class="tiny muted" style="margin-top:8px">' + esc(t('采样 ')) + Math.min(arr.length, 52) + esc(t(' 个 · 峰值 ')) + esc(max) + '</div></div>';
+          }).join('') + '</div><div class="tiny muted mx-mt8">' + esc(t('采样 ')) + Math.min(arr.length, 52) + esc(t(' 个 · 峰值 ')) + esc(max) + '</div></div>';
       }
       function codeFreq(arr) {
         if (!arr || !arr.length) return '';
         var max = Math.max.apply(null, arr.map(function (w) { return Math.max(w[1] || 0, w[2] || 0); })) || 1;
-        return '<div class="card" style="padding:14px"><b>' + esc(t('每周增删行')) + '</b>' +
+        return '<div class="card mx-p14"><b>' + esc(t('每周增删行')) + '</b>' +
           '<div style="display:flex;align-items:flex-end;height:100px;gap:2px;margin-top:10px">' + arr.slice(-52).map(function (w) {
             var a = Math.max(1, Math.round((w[1] || 0) / max * 46)), d = Math.max(1, Math.round((w[2] || 0) / max * 46));
             return '<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100px">' +
               '<div title="+' + esc(w[1]) + '" style="height:' + a + 'px;background:#34c759"></div>' +
               '<div title="-' + esc(w[2]) + '" style="height:' + d + 'px;background:#ff453a"></div></div>';
-          }).join('') + '</div><div class="tiny muted" style="margin-top:8px">🟢 ' + esc(t('新增')) + ' · 🔴 ' + esc(t('删除')) + '</div></div>';
+          }).join('') + '</div><div class="tiny muted mx-mt8">🟢 ' + esc(t('新增')) + ' · 🔴 ' + esc(t('删除')) + '</div></div>';
       }
       function webBtn(label, tail) {
-        return '<div class="card" style="margin-top:12px"><button class="btn block" id="in-web">' +
+        return '<div class="card mx-mt12"><button class="btn block" id="in-web">' +
           window.icon('link-external', 14) + ' ' + esc(label) + '</button></div>';
       }
       function bindWeb(tail) { var b = UI.$('#in-web', box); if (b) b.onclick = function () { openWeb(repoWeb(ctx, tail)); }; }
@@ -475,10 +476,10 @@ function confirmThen(title, msg, btn, danger, fn) {
           ]).then(function (r) {
             var v = r[0], c = r[1], paths = r[2] || [], refs = r[3] || [];
             html += '<div class="set-group-title">' + esc(t('近 14 天')) + '</div>';
-            html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('浏览量')) + '</b><div style="font-size:26px">' + esc(v ? v.count : '—') + '</div>' +
+            html += '<div class="card mx-card"><b>' + esc(t('浏览量')) + '</b><div style="font-size:26px">' + esc(v ? v.count : '—') + '</div>' +
               '<div class="tiny muted">' + esc(t('独立访客 ')) + esc(v ? v.uniques : '—') + '</div>' +
               (v ? bar(esc(t('每日浏览')), v.views, 'count', '#3482ff') : '') + '</div>';
-            html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('克隆量')) + '</b><div style="font-size:26px">' + esc(c ? c.count : '—') + '</div>' +
+            html += '<div class="card mx-card"><b>' + esc(t('克隆量')) + '</b><div style="font-size:26px">' + esc(c ? c.count : '—') + '</div>' +
               '<div class="tiny muted">' + esc(t('独立访客 ')) + esc(c ? c.uniques : '—') + '</div>' +
               (c ? bar(esc(t('每日克隆')), c.clones, 'count', '#34c759') : '') + '</div>';
             if (!v && !c) html += note(t('流量数据只给仓库管理员（push 权限），公开访客看不到。'));
@@ -502,8 +503,8 @@ function confirmThen(title, msg, btn, danger, fn) {
           ]).then(function (r) {
             var merged = (r[2] || []).filter(function (x) { return x.merged_at; }).length;
             var closedIss = (r[3] || []).filter(function (x) { return !x.pull_request; }).length;
-            html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('本周期概览')) + '</b>' +
-              '<div class="set-group" style="margin-top:10px">' +
+            html += '<div class="card mx-card"><b>' + esc(t('本周期概览')) + '</b>' +
+              '<div class="set-group mx-mt10">' +
               row(t('已合并 PR'), String(merged), '') + row(t('已关闭议题'), String(closedIss), '') +
               row(t('近 52 周提交'), String((r[1] && r[1].all || []).reduce(function (a, b) { return a + b; }, 0)), '') + '</div></div>';
             html += bar(t('每周提交'), r[0], 'total', '#8b5cf6') || note(t('提交统计首次计算会返回 202，稍后再进即可。'));
@@ -533,10 +534,10 @@ function confirmThen(title, msg, btn, danger, fn) {
             .then(function (r) {
               html += codeFreq(r[0]) || note(t('代码频率统计首次计算会返回 202，稍后再进即可。'));
               var L = r[1] || {}, tot = Object.keys(L).reduce(function (a, k) { return a + L[k]; }, 0) || 1;
-              html += '<div class="card" style="padding:14px;margin-top:12px"><b>' + esc(t('语言占比')) + '</b>' +
+              html += '<div class="card mx-card-top"><b>' + esc(t('语言占比')) + '</b>' +
                 Object.keys(L).sort(function (a, b) { return L[b] - L[a]; }).map(function (k) {
                   var pc = Math.round(L[k] / tot * 100);
-                  return '<div style="margin-top:10px"><div class="tiny">' + esc(k) + ' · ' + pc + '%</div>' +
+                  return '<div class="mx-mt10"><div class="tiny">' + esc(k) + ' · ' + pc + '%</div>' +
                     '<div style="height:6px;background:var(--border-muted);border-radius:6px;margin-top:4px"><div style="width:' + pc + '%;height:6px;background:var(--accent);border-radius:6px"></div></div></div>';
                 }).join('') + '</div>';
               html += webBtn(t('在浏览器打开 Code frequency'), '/graphs/code-frequency');
@@ -546,7 +547,7 @@ function confirmThen(title, msg, btn, danger, fn) {
         if (cur === 'deps') {
           return apiGet(api + '/dependency-graph/sbom').then(function (s) {
             var ps = s && s.packages || [];
-            html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>SPDX SBOM</b><div class="tiny muted">' +
+            html += '<div class="card mx-card"><b>SPDX SBOM</b><div class="tiny muted">' +
               esc(s && s.name || '') + ' · ' + esc(ps.length) + ' ' + esc(t('个依赖包')) + '</div></div>' +
               rows(ps.slice(0, 100), function (p) {
                 return row(esc(p.name || ''), esc((p.versionInfo || '') + ' · ' + (p.downloadLocation || '').slice(0, 60)), '');
@@ -557,7 +558,7 @@ function confirmThen(title, msg, btn, danger, fn) {
         }
         return apiGet(api + '/community/profile').then(function (p) {
           var f = p.files || {}, score = p.health_percentage || 0;
-          html += '<div class="card" style="padding:14px;margin-bottom:12px"><b>' + esc(t('社区健康度')) + '</b><div style="font-size:26px">' + esc(score) + '%</div></div>' +
+          html += '<div class="card mx-card"><b>' + esc(t('社区健康度')) + '</b><div style="font-size:26px">' + esc(score) + '%</div></div>' +
             '<div class="set-group">' + [['readme', t('README')], ['code_of_conduct', t('行为准则')], ['contributing', t('贡献指南')],
               ['license', t('许可证')], ['issue_template', t('议题模板')], ['pull_request_template', t('PR 模板')], ['security', t('安全策略')]]
               .map(function (x) { return row(esc(x[1]), esc(f[x[0]] ? t('已配置') : t('未配置')), ''); }).join('') + '</div>';
@@ -580,8 +581,8 @@ function confirmThen(title, msg, btn, danger, fn) {
       host.innerHTML = head(t('安全告警'), F + ' · ' + t('Dependabot / 代码扫描 / 密钥扫描')) +
         segBar('se-seg', [{ key: 'dependabot', label: 'Dependabot' }, { key: 'code', label: t('代码扫描') }, { key: 'secret', label: t('密钥扫描') }], 'dependabot') +
         segBar('se-st', [{ key: 'open', label: t('未处理') }, { key: 'closed', label: t('已关闭') }, { key: 'dismissed', label: t('已忽略') }, { key: 'fixed', label: t('已修复') }], 'open') +
-        '<div id="se-list" style="margin-top:12px"></div>' +
-        '<div class="card" style="margin-top:12px"><button class="btn block" id="se-web">' + window.icon('link-external', 14) + ' ' + esc(t('在浏览器打开 Security')) + '</button></div>';
+        '<div class="mx-mt12" id="se-list"></div>' +
+        '<div class="card mx-mt12"><button class="btn block" id="se-web">' + window.icon('link-external', 14) + ' ' + esc(t('在浏览器打开 Security')) + '</button></div>';
       var box = UI.$('#se-list', host), cur = 'dependabot', st = 'open';
       var EP = { dependabot: '/repos/' + F + '/dependabot/alerts', code: '/repos/' + F + '/code-scanning/alerts', secret: '/repos/' + F + '/secret-scanning/alerts' };
       UI.$('#se-web', host).onclick = function () { openWeb(repoWeb(ctx, '/security')); };
@@ -617,10 +618,10 @@ function confirmThen(title, msg, btn, danger, fn) {
     var F = full(ctx), num = a.number;
     var EP = { dependabot: '/repos/' + F + '/dependabot/alerts/', code: '/repos/' + F + '/code-scanning/alerts/', secret: '/repos/' + F + '/secret-scanning/alerts/' }[kind] + num;
     var adv = a.security_advisory || {}, vuln = a.security_vulnerability || {}, inst = a.most_recent_instance || {}, rule = a.rule || {};
-    var html = '<div class="card" style="padding:14px"><div style="font-weight:600">' + esc(titleOf(a)) + '</div>' +
+    var html = '<div class="card mx-p14"><div class="mx-b">' + esc(titleOf(a)) + '</div>' +
       '<div class="tiny muted">' + esc(a.state || '') + ' · ' + esc(shortDate(a.created_at)) + (a.severity ? ' · ' + esc(a.severity) : '') + '</div></div>';
     if (kind === 'dependabot') {
-      html += '<div class="card" style="padding:14px"><b>' + esc(t('公告')) + '</b><div class="set-group" style="margin-top:8px">' +
+      html += '<div class="card mx-p14"><b>' + esc(t('公告')) + '</b><div class="set-group mx-mt8">' +
         row(t('GHSA / CVE'), esc(adv.ghsa_id || (adv.cves || []).join(', ') || '—'), '') +
         row(t('CVSS'), esc((adv.cvss && adv.cvss.score) || '—'), '') +
         row(t('严重度'), esc(vuln.severity || adv.severity || '—'), '') +
@@ -629,10 +630,10 @@ function confirmThen(title, msg, btn, danger, fn) {
         row(t('修复版本'), esc((vuln.first_patched_version && vuln.first_patched_version.identifier) || '—'), '') +
         row(t('CWE'), esc((adv.cwes || []).map(function (c) { return c.cwe_id; }).join(', ') || '—'), '') + '</div>' +
         (adv.description ? '<div class="tiny" style="line-height:1.7;margin-top:10px">' + esc(adv.description) + '</div>' : '') +
-        ((adv.references || []).length ? '<div class="tiny muted" style="margin-top:8px">' + adv.references.slice(0, 5).map(function (r) { return esc(r.url); }).join('<br>') + '</div>' : '') + '</div>';
+        ((adv.references || []).length ? '<div class="tiny muted mx-mt8">' + adv.references.slice(0, 5).map(function (r) { return esc(r.url); }).join('<br>') + '</div>' : '') + '</div>';
     }
     if (kind === 'code') {
-      html += '<div class="card" style="padding:14px"><b>' + esc(t('规则与位置')) + '</b><div class="set-group" style="margin-top:8px">' +
+      html += '<div class="card mx-p14"><b>' + esc(t('规则与位置')) + '</b><div class="set-group mx-mt8">' +
         row(t('规则'), esc(rule.id || '—'), '') + row(t('说明'), esc(rule.description || '—'), '') +
         row(t('工具'), esc((a.tool && a.tool.name) || '—'), '') +
         row(t('文件'), esc((inst.location && inst.location.path) || '—'), '') +
@@ -641,13 +642,13 @@ function confirmThen(title, msg, btn, danger, fn) {
         (inst.message && inst.message.text ? '<div class="tiny" style="line-height:1.7;margin-top:10px">' + esc(inst.message.text) + '</div>' : '') + '</div>';
     }
     if (kind === 'secret') {
-      html += '<div class="card" style="padding:14px"><b>' + esc(t('密钥泄露')) + '</b><div class="set-group" style="margin-top:8px">' +
+      html += '<div class="card mx-p14"><b>' + esc(t('密钥泄露')) + '</b><div class="set-group mx-mt8">' +
         row(t('类型'), esc(a.secret_type_display_name || a.secret_type || '—'), '') +
         row(t('状态'), esc(a.state || '—'), '') + row(t('处理结论'), esc(a.resolution || '—'), '') +
         row(t('绕过推送保护'), esc(a.push_protection_bypassed ? t('是') : t('否')), '') +
         row(t('绕过者'), esc((a.push_protection_bypassed_by && a.push_protection_bypassed_by.login) || '—'), '') + '</div></div>';
     }
-    html += '<div class="card" style="margin-top:12px"><button class="btn block" id="al-web">' + window.icon('link-external', 14) + ' ' + esc(t('在浏览器打开完整详情')) + '</button></div>';
+    html += '<div class="card mx-mt12"><button class="btn block" id="al-web">' + window.icon('link-external', 14) + ' ' + esc(t('在浏览器打开完整详情')) + '</button></div>';
     var acts = [];
     if (a.state !== 'dismissed' && a.state !== 'fixed' && a.state !== 'closed') acts.push({ icon: 'x', label: t('忽略 / 解决'), key: 'dismiss' });
     if (a.state === 'dismissed' || a.state === 'closed') acts.push({ icon: 'issue-reopened', label: t('重新打开'), key: 'reopen' });
@@ -827,10 +828,10 @@ function confirmThen(title, msg, btn, danger, fn) {
         function draw() {
           var flds = S.fields, sf = flds.filter(function (f) { return f.name === 'Status' && f.options; })[0] || flds.filter(function (f) { return f.options; })[0];
           S.statusField = sf || null;
-          var h = '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:600">' + esc(S.p.title || '') + '</div>' +
+          var h = '<div class="card mx-card"><div class="mx-b">' + esc(S.p.title || '') + '</div>' +
             '<div class="tiny muted">' + esc(S.p.shortDescription || '') + ' · ' + esc(S.items.length) + '/' + esc((S.p.items && S.p.items.totalCount) || 0) + ' ' + esc(t('条目')) + '</div></div>' +
             segBar('pb-view', [{ key: 'board', label: t('看板') }, { key: 'table', label: t('表格') }], S.view) +
-            '<div id="pb-content" style="margin-top:12px"></div>';
+            '<div class="mx-mt12" id="pb-content"></div>';
           box.innerHTML = h;
           var cont = UI.$('#pb-content', box);
           if (S.view === 'table') {
@@ -1016,7 +1017,7 @@ function confirmThen(title, msg, btn, danger, fn) {
         { key: 'keys', label: t('部署密钥') }, { key: 'vars', label: t('变量与密钥') },
         { key: 'env', label: t('环境') }, { key: 'actions', label: 'Actions' },
         { key: 'collab', label: t('协作者') }
-      ], 'branch') + '<div id="ad-box" style="margin-top:12px"></div>';
+      ], 'branch') + '<div class="mx-mt12" id="ad-box"></div>';
       var box = UI.$('#ad-box', host), cur = 'branch', api = '/repos/' + F;
       function load() {
         box.innerHTML = '<div class="muted tiny">' + esc(t('加载中…')) + '</div>';
@@ -1029,7 +1030,7 @@ function confirmThen(title, msg, btn, danger, fn) {
     }
   };
   function adWeb(box, label, url) {
-    return '<div class="card" style="margin-top:12px"><button class="btn block" data-adweb="' + esc(url) + '">' +
+    return '<div class="card mx-mt12"><button class="btn block" data-adweb="' + esc(url) + '">' +
       window.icon('link-external', 14) + ' ' + esc(label) + '</button></div>';
   }
   function bindAdWeb(box) {
@@ -1065,10 +1066,10 @@ function confirmThen(title, msg, btn, danger, fn) {
           var name = b.getAttribute('data-br');
           apiGet(api + '/branches/' + encodeURIComponent(name) + '/protection').then(function (p) {
             var pr = p.required_pull_request_reviews || {}, sc = p.required_status_checks || {}, rs = p.restrictions;
-            var sw = function (k, on, label) { return '<button class="set-row" data-sw="' + k + '"><span class="k grow" style="text-align:left">' + esc(label) + '</span>' +
+            var sw = function (k, on, label) { return '<button class="set-row" data-sw="' + k + '"><span class="k grow mx-tl">' + esc(label) + '</span>' +
               '<span class="switch' + (on ? ' on' : '') + '"><span class="knob"></span></span></button>'; };
             UI.sheet({ title: name, full: true,
-              body: '<div class="card" style="padding:14px"><b>' + esc(t('保护规则')) + '</b></div>' +
+              body: '<div class="card mx-p14"><b>' + esc(t('保护规则')) + '</b></div>' +
                 '<div class="set-group">' +
                 sw('pr', !!p.required_pull_request_reviews, t('合并前需要 PR 评审')) +
                 sw('status', !!sc, t('需要通过状态检查')) +
@@ -1398,12 +1399,12 @@ function confirmThen(title, msg, btn, danger, fn) {
     render: function (ctx, host) {
       var F = full(ctx);
       host.innerHTML = head(t('代码搜索'), F + ' · ' + t('官方 /search/code，支持 path / language / filename / extension 限定')) +
-        '<div class="card" style="padding:12px"><div class="rowflex" style="gap:6px">' +
+        '<div class="card mx-p12"><div class="rowflex mx-g6">' +
         '<input class="input grow" id="cs-q" placeholder="' + esc(t('要找的代码')) + '"><button class="btn primary" id="cs-go">' + window.icon('search', 14) + '</button></div>' +
         '<div class="rowflex" style="gap:6px;margin-top:8px"><input class="input grow" id="cs-path" placeholder="path:app/src"><input class="input grow" id="cs-lang" placeholder="language:Java"></div>' +
         '<div class="rowflex" style="gap:6px;margin-top:8px"><input class="input grow" id="cs-file" placeholder="filename:build.gradle"><input class="input grow" id="cs-ext" placeholder="extension:js"></div></div>' +
         capBar(t('本页可做：按 path / language / filename / extension 限定搜索；结果里带命中代码片段（GitHub text-match）。')) +
-        '<div id="cs-list" style="margin-top:12px"></div>';
+        '<div class="mx-mt12" id="cs-list"></div>';
       var box = UI.$('#cs-list', host), page = 1, lastQ = '';
       function build() {
         var q = UI.$('#cs-q', host).value.trim();
@@ -1553,12 +1554,12 @@ function confirmThen(title, msg, btn, danger, fn) {
       host.innerHTML = head('Copilot', F + ' · ' + t('指派 Issue / 启动任务')) +
         capBar(t('本页可做：指派 Issue 给 Copilot、用提示词启动云代理任务（自动开 PR）；点上方页签切换。')) +
         segBar('cp-seg', [{ key: 'assign', label: t('指派 Issue') }, { key: 'start', label: t('启动任务') }, { key: 'about', label: t('能力说明') }], 'assign') +
-        '<div id="cp-box" style="margin-top:12px"></div>';
+        '<div class="mx-mt12" id="cp-box"></div>';
       var box = UI.$('#cp-box', host), cur = 'assign', repoId = '';
       function load() {
         box.innerHTML = '<div class="muted tiny">' + esc(t('加载中…')) + '</div>';
         if (cur === 'about') {
-          box.innerHTML = '<div class="card" style="padding:14px"><b>' + esc(t('已做的能力')) + '</b>' +
+          box.innerHTML = '<div class="card mx-p14"><b>' + esc(t('已做的能力')) + '</b>' +
             '<div class="tiny muted" style="line-height:1.8;margin-top:8px">' +
             esc(t('探测仓库是否启用 Copilot 云代理；把 Issue 指派给 Copilot（可指定目标仓库 / 基分支 / 附加说明 / 模型 / 自定义代理）；直接用提示词启动云代理任务并可选自动开 PR。走 GitHub 公开预览 API，需要付费 Copilot 订阅与仓库权限。任务列表 / 详情原本用的端点不存在，按口径已整个取消。')) + '</div></div>' +
             adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
@@ -1570,7 +1571,7 @@ function confirmThen(title, msg, btn, danger, fn) {
           if (cur === 'assign') {
             box.innerHTML = (as.length ? note(t('检测到可用的 Copilot 云代理：') + (as[0].login || '')) :
               note(t('这个仓库没检测到 Copilot 云代理（需要付费订阅、仓库已启用、组织策略允许）。指派可能失败。'))) +
-              '<div class="card" style="padding:14px">' +
+              '<div class="card mx-p14">' +
               '<div class="field"><label>' + esc(t('Issue 编号')) + '</label><input class="input" id="ca-n" placeholder="123"></div>' +
               '<div class="field"><label>' + esc(t('基分支')) + '</label><input class="input" id="ca-b" value="main"></div>' +
               '<div class="field"><label>' + esc(t('附加说明（可选）')) + '</label><textarea class="textarea" id="ca-i"></textarea></div>' +
@@ -1599,7 +1600,7 @@ function confirmThen(title, msg, btn, danger, fn) {
               }).catch(function (e) { UI.loading(false); bad(e, '指派失败（检查订阅 / 权限 / 仓库是否启用）'); });
             };
           } else if (cur === 'start') {
-            box.innerHTML = '<div class="card" style="padding:14px">' +
+            box.innerHTML = '<div class="card mx-p14">' +
               '<div class="field"><label>' + esc(t('提示词')) + '</label><textarea class="textarea" id="ct-p"></textarea></div>' +
               '<div class="field"><label>' + esc(t('模型（可选）')) + '</label><input class="input" id="ct-m"></div>' +
               '<div class="field"><label>' + esc(t('自定义代理（可选）')) + '</label><input class="input" id="ct-a"></div>' +
@@ -1647,7 +1648,7 @@ function confirmThen(title, msg, btn, danger, fn) {
           var root = document.getElementById('sheet-root'), box = UI.$('#pr-body', bodyEl);
           function draw() {
             box.innerHTML = segBar('pr-seg', [{ key: 'files', label: t('改动文件') }, { key: 'review', label: t('审阅与对话') }, { key: 'state', label: t('PR 操作') }], S.tab || 'files') +
-              '<div id="pr-c" style="margin-top:12px"></div>';
+              '<div class="mx-mt12" id="pr-c"></div>';
             var c = UI.$('#pr-c', box);
             bindSeg(box, 'pr-seg', function (v) { S.tab = v; draw(); });
             if ((S.tab || 'files') === 'files') {
@@ -1716,7 +1717,7 @@ function confirmThen(title, msg, btn, danger, fn) {
           function fileSheet(path, f) {
             UI.menu(t('文件操作'), [{ icon: 'diff', label: t('看 diff'), key: 'diff' }, { icon: 'pencil', label: t('编辑并直接提交'), key: 'edit' },
               { icon: 'comment', label: t('行内评论 / suggestion'), key: 'comment' }, { icon: 'trash', label: t('删除文件'), key: 'del' }]).then(function (k) {
-              if (k === 'diff') return UI.sheet({ title: path, full: true, body: '<div class="card" style="padding:12px"><div style="font-family:monospace;font-size:12px;line-height:1.6;white-space:pre-wrap">' +
+              if (k === 'diff') return UI.sheet({ title: path, full: true, body: '<div class="card mx-p12"><div style="font-family:monospace;font-size:12px;line-height:1.6;white-space:pre-wrap">' +
                 esc(f.patch || t('这个文件的 diff 太大，GitHub 没在列表里返回 patch。')) + '</div></div>', foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>',
                 onMount: function (el, cl) { document.getElementById('sheet-root').querySelector('[data-no]').onclick = cl; } });
               if (k === 'edit') return editOne(fullName, headRepo, branch, path);
@@ -1781,10 +1782,10 @@ function confirmThen(title, msg, btn, danger, fn) {
     return { title: function () { return t(cfg.title); }, render: function (ctx, host) {
       host.innerHTML = head(cfg.title, cfg.sub) +
         cfg.blocks.map(function (b) {
-          return '<div class="card" style="padding:14px;margin-bottom:12px"><div style="font-weight:600">' + esc(b[0]) + '</div>' +
+          return '<div class="card mx-card"><div class="mx-b">' + esc(b[0]) + '</div>' +
             '<div class="tiny muted" style="margin-top:6px;line-height:1.7">' + esc(b[1]) + '</div></div>';
         }).join('') + '<div id="if-foot"></div>' +
-        (cfg.web ? '<div class="card" style="margin-top:12px"><button class="btn block" id="if-web">' + window.icon('link-external', 14) + ' ' + esc(cfg.webLabel) + '</button></div>' : '');
+        (cfg.web ? '<div class="card mx-mt12"><button class="btn block" id="if-web">' + window.icon('link-external', 14) + ' ' + esc(cfg.webLabel) + '</button></div>' : '');
       if (cfg.web) UI.$('#if-web', host).onclick = function () { openWeb(cfg.web(ctx)); };
       if (cfg.mount) cfg.mount(ctx, host);
     } };
@@ -1802,7 +1803,7 @@ function confirmThen(title, msg, btn, danger, fn) {
       var on = window.Store.get('deviceLock') === 'on';
       var box = UI.$('#if-foot', host);
       if (!secure) { box.innerHTML = note(t('这台设备没设系统锁屏，先去系统设置里设一个 PIN / 图案 / 指纹，才能开设备锁。')); return; }
-      box.innerHTML = '<div class="set-group"><button class="set-row" id="dl-row"><span class="k grow" style="text-align:left"><b>' + esc(t('打开 App 要先验证')) + '</b>' +
+      box.innerHTML = '<div class="set-group"><button class="set-row" id="dl-row"><span class="k grow mx-tl"><b>' + esc(t('打开 App 要先验证')) + '</b>' +
         '<span class="set-sub">' + esc(on ? t('已开启') : t('已关闭')) + '</span></span>' +
         '<span class="switch' + (on ? ' on' : '') + '"><span class="knob"></span></span></button></div>';
       UI.$('#dl-row', box).onclick = function () {
@@ -1843,7 +1844,7 @@ function confirmThen(title, msg, btn, danger, fn) {
       '<div class="tiny muted" style="text-align:center;line-height:1.6">' + esc(t('验证后继续使用该应用')) + '</div>' +
       '<div class="tiny muted" id="dl-cap" style="text-align:center;line-height:1.6;max-width:300px">' +
       esc(lockCapabilityText()) + '</div>' +
-      '<button class="btn primary" id="dl-retry" style="margin-top:10px">' + esc(t('验证')) + '</button>' +
+      '<button class="btn primary mx-mt10" id="dl-retry">' + esc(t('验证')) + '</button>' +
       '<button class="btn" id="dl-system">' + esc(t('用系统锁屏验证（人脸）')) + '</button>' +
       '<div class="tiny muted" style="text-align:center;line-height:1.6;max-width:300px;margin-top:4px">' +
       esc(t('小米 / 红米 / 一加 / OPPO / 真我 / 红魔 / 魅族 的人脸通常只在系统锁屏里可用，点上面这颗就能用。')) +
@@ -1873,6 +1874,80 @@ function confirmThen(title, msg, btn, danger, fn) {
   try {
     if (window.Store && window.Store.get('deviceLock') === 'on') syncLock(true);
   } catch (e) {}
+
+
+  /* ==================================================================
+   * 十一、组件预览页（设置 → 外观 → 组件预览）
+   * 完整组件库的验收页：tokens 色板 / 八类控件 / 六态 / 三态 / 排印 /
+   * 图标 / 数字 / 卡片层级 / 间距，全摆一页。以后改 tokens 一眼验全站。
+   * ================================================================== */
+  P.componentlab = {
+    title: function () { return t('组件预览'); },
+    render: function (ctx, host) {
+      function swatch(name, v) {
+        return '<span class="mx-lab-sw"><i style="background:var(' + v + ')"></i>' + esc(name) + '</span>';
+      }
+      function group(title, body) {
+        return '<div class="set-group-title">' + esc(title) + '</div><div class="card mx-p14">' + body + '</div>';
+      }
+      host.innerHTML = head(t('组件预览'), t('完整组件库验收页 · 改 tokens 后在这里一眼验全站')) +
+        capBar(t('本页摆出全部语义类、六种状态、三态与层级；点 chip / 设置行可切选中态，点「演示加载」看加载态。深浅色、强调色、圆角去「设置 → 外观」改，改完回来即时对照。')) +
+        '<button class="btn block" id="cl-appearance">' + window.icon('paintbrush', 14) + ' ' + esc(t('去外观设置')) + '</button>' +
+        group(t('设计变量 · tokens'),
+          '<div class="mx-lab-swatches">' +
+          swatch(t('强调色'), '--accent') + swatch(t('成功'), '--success') + swatch(t('危险'), '--danger') +
+          swatch(t('提醒'), '--attention') + swatch(t('完成'), '--done') +
+          swatch(t('主文本'), '--fg') + swatch(t('次文本'), '--fg-muted') + swatch(t('弱文本'), '--fg-subtle') +
+          '</div><div class="set-note mx-mt8">' + esc(t('间距 4 / 8 / 12 / 16 / 24；字重 400 / 600 / 700；圆角三档；缓动 cubic-bezier(.2,0,0,1)。')) + '</div>') +
+        group(t('按钮 · 六种状态'),
+          '<div class="rowflex mx-g6 mx-wrap">' +
+          '<button class="btn" id="cl-1">' + esc(t('默认')) + '</button>' +
+          '<button class="btn primary">' + esc(t('主要')) + '</button>' +
+          '<button class="btn" disabled>' + esc(t('禁用')) + '</button>' +
+          '<button class="btn loading">' + esc(t('加载')) + '</button>' +
+          '<button class="btn mx-err">' + esc(t('错误')) + '</button>' +
+          '<button class="btn mx-selected">' + esc(t('选中')) + '</button>' +
+          '</div><div class="set-note mx-mt8">' +
+          '<button class="btn sm" id="cl-demo">' + esc(t('演示加载 2 秒')) + '</button></div>') +
+        group(t('列表 / 分段 / 开关 / 标签 / 输入'),
+          '<div class="set-group"><button class="set-row" id="cl-row"><span class="k grow mx-tl"><b>' + esc(t('设置行')) + '</b>' +
+            '<span class="set-sub">' + esc(t('点我切换选中态')) + '</span></span>' + window.icon('chevron-right', 16) + '</button></div>' +
+          '<div class="mx-mt12">' + segBar('cl-seg', [{ key: 'a', label: t('看板') }, { key: 'b', label: t('表格') }, { key: 'c', label: t('路线图') }], 'a') + '</div>' +
+          '<div class="rowflex mx-g6 mx-mt12"><span class="switch on"><span class="knob"></span></span>' +
+          '<span class="switch"><span class="knob"></span></span>' +
+          '<span class="chip" id="cl-chip">' + esc(t('标签（可点）')) + '</span>' +
+          '<span class="chip active">' + esc(t('已选')) + '</span></div>' +
+          '<input class="input mx-mt12" placeholder="' + esc(t('输入框')) + '">' +
+          '<input class="input mx-mt8" value="' + esc(t('输入错误态')) + '" disabled>' +
+          '<div class="mx-error mx-mt8">' + esc(t('错误页样式：中文原因 + 怎么办')) + '</div>') +
+        group(t('三态 · 空 / 骨架 / 错误'),
+          '<div class="mx-empty"><div class="t">' + esc(t('这里什么都没有')) + '</div><div class="muted tiny">' + esc(t('空态统一文案与留白')) + '</div></div>' +
+          '<div class="mx-skeleton mx-mt8" style="height:14px"></div>' +
+          '<div class="mx-skeleton mx-mt8" style="height:14px;width:70%"></div>' +
+          '<div class="mx-error mx-mt8">' + esc(t('错误页：403 权限 / 404 未开启 / 429 限流 / 网络')) + '</div>') +
+        group(t('排印 · 图标 · 数字 · 层级'),
+          '<div class="mx-title">' + esc(t('大标题 20 / 700')) + '</div>' +
+          '<div class="mx-sub mx-mt4">' + esc(t('注释 12.5 · 行高 1.6 · 次文本色')) + '</div>' +
+          '<div class="rowflex mx-g6 mx-mt12">' +
+          [ 'star', 'git-branch', 'issue-opened', 'shield', 'search', 'gear' ].map(function (k) {
+            return '<span class="mx-ico">' + window.icon(k, 24) + '</span>';
+          }).join('') + '</div>' +
+          '<div class="mx-num mx-mt12">' + esc(t('等宽数字')) + '：393 · 1.2.21 · 1002021 · 12,480</div>' +
+          '<div class="mx-layer0 mx-p12 mx-mt12">' + esc(t('层级 0 · 底色')) + '</div>' +
+          '<div class="mx-layer1 mx-p12 mx-mt8">' + esc(t('层级 1 · 抬升')) + '</div>' +
+          '<div class="mx-layer2 mx-p12 mx-mt8">' + esc(t('层级 2 · 悬浮')) + '</div>');
+      UI.$('#cl-appearance', host).onclick = function () { window.Router.go('/settings'); };
+      var row = UI.$('#cl-row', host), chip = UI.$('#cl-chip', host), b1 = UI.$('#cl-1', host);
+      if (row) row.onclick = function () { row.classList.toggle('selected'); };
+      if (chip) chip.onclick = function () { chip.classList.toggle('active'); };
+      if (b1) b1.onclick = function () { b1.classList.add('mx-pressed'); setTimeout(function () { b1.classList.remove('mx-pressed'); }, 220); };
+      var demo = UI.$('#cl-demo', host);
+      if (demo) demo.onclick = function () {
+        demo.classList.add('loading'); setTimeout(function () { demo.classList.remove('loading'); }, 2000);
+      };
+      return Promise.resolve();
+    }
+  };
 
   window.Extras = { editPRFiles: editPRFiles, openWeb: openWeb, fail: fail, note: note };
 })();

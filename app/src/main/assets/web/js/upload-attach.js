@@ -572,7 +572,7 @@
         '<div class="muted tiny" style="margin-bottom:6px;line-height:1.5">' +
         window.I18n.t('正文里那串 ![]() 就是图片链接，不是失败提示；点「预览」能看到图') + '</div>' +
         rows +
-        '<button type="button" class="btn sm" data-attach-preview style="margin-top:6px">' +
+        '<button type="button" class="btn sm mx-mt6" data-attach-preview>' +
         window.I18n.t('预览正文') + '</button></div>';
       var pv = box.querySelector('[data-attach-preview]');
       if (pv) pv.onclick = function () {

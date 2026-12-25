@@ -5,7 +5,7 @@
   'use strict';
   var U = window.Util, UI = window.UI, P = window.Pages;
 
-  var RESERVED = ['login', 'notifications', 'explore', 'search', 'settings', 'downloads', 'gists', 'gist', 'issues', 'pulls', 'orgs', 'topics', 'apps', 'sponsors', 'collections', 'trending', 'events', 'marketplace', 'about', 'profile', 'totp', 'library', 'stats', 'copilot', 'sessions', 'codespaces'];
+  var RESERVED = ['login', 'notifications', 'explore', 'search', 'settings', 'downloads', 'gists', 'gist', 'issues', 'pulls', 'orgs', 'topics', 'apps', 'sponsors', 'collections', 'trending', 'events', 'marketplace', 'about', 'profile', 'totp', 'library', 'stats', 'copilot', 'sessions', 'codespaces', 'componentlab'];
 
   /* 右上角「下载管理」入口的当前按钮实例（角标刷新用；不在该页时为 null） */
   var dlBtn = null;
@@ -129,7 +129,7 @@
         '<div class="page"><div class="card" style="padding:28px 20px;text-align:center;margin-top:48px">' +
         '<div style="color:var(--danger);margin-bottom:14px">' + window.icon('x-circle-fill', 40) + '</div>' +
         '<div style="font-size:17px;font-weight:600;margin-bottom:8px">' + title + '</div>' +
-        '<div class="muted" style="line-height:1.6">' + desc + '</div>' +
+        '<div class="muted mx-lh16">' + desc + '</div>' +
         (unknown
           ? '<div id="lockStatus" class="muted" style="margin-top:10px;font-size:12px">正在自动重试…</div>'
           : '') +
@@ -1095,6 +1095,8 @@
       case 'copilot': return { name: 'copilot', ctx: { query: query } };
       case 'sessions': return { name: 'sessions', ctx: { query: query } };
       case 'codespaces': return { name: 'codespaces', ctx: { query: query } };
+      /* 组件预览：跟着外观设置走，不属于任何仓库 */
+      case 'componentlab': return { name: 'componentlab', ctx: { query: query } };
     }
 
     if (segs.length >= 2) {
