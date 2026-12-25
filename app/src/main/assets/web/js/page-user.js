@@ -2076,20 +2076,13 @@ var ed = UI.$('#edit', host);
         UI.seg('ap-font', [
           { key: '12', label: '12' }, { key: '13', label: '13' },
           { key: '15', label: '15' }, { key: '17', label: '17' }
-        ], font) + '</div>' +
-
-      '<div class="ap-group"><div class="ap-title">' + window.I18n.t('组件库') + '</div>' +
-        '<div class="set-group"><button class="set-row" id="ap-lab"><span class="k grow mx-tl"><b>' +
-          window.I18n.t('组件预览') + '</b><span class="set-sub">' + window.I18n.t('所有控件、六种状态、三态与层级，一页验收') +
-        '</span></span>' + window.icon('chevron-right', 16) + '</button></div></div>';
+        ], font) + '</div>';
 
     UI.sheet({
       title: window.I18n.t('外观'),
       icon: 'paintbrush',
       body: body,
       onMount: function (bodyEl) {
-        var lab = bodyEl.querySelector('#ap-lab');
-        if (lab) lab.onclick = function () { window.Router.go('/componentlab'); };
         function bindSeg(id, apply) {
           var el = bodyEl.querySelector('#' + id);
           if (!el) return;

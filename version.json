@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-25",
-  "size": 1420067,
-  "sha256": "f5b53f17288288076b654d144d87ccb6a0e03ab2f4bd7e459d3a7064a16b0395",
-  "src_sha256": "76bfbdd745c4951fcb3d135d87c8a4271da9b0ca307d4577323b136931ef01e9",
-  "notes": "githup v1.2.21（同版本换包）；完整组件库落地：miuix.css 从覆盖层升级为组件层，补间距栅格/最小点击区/缓动/双层阴影/深色层级 tokens，语义 .mx-* 类、六种状态、空/骨架/错误三态、图标圆头、数字等宽全部收编；11 个前端 js 共 153 处高频 inline style换成语义类；新增「设置 → 外观 → 组件预览」验收页（tokens 色板 + 八类控件 + 六态 + 三态 + 层级），补 39 条英文词条。26 项断言 + 10 页渲染冒烟全过，33 个 js 语法检查全过。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1419847,
+  "sha256": "6f3307bd5c911aa726c44194226b893509992c408dfbd0710b2c3c9163c44326",
+  "src_sha256": "dfc98f6daea3c9032664499e68bcf3cc0e341b15ec7b0ab4d37cd8fcd2bdb52e",
+  "notes": "githup v1.2.21（同版本换包）；去掉「设置 → 外观 → 组件预览」（页面、顶层路由、入口、39 条词条与专用样式全部移除），外观面板回到简洁五组。全局 UI 视觉精修层落地：11 组覆盖排印节奏 / 顶栏底栏 FAB / 卡片分组列表 / 按钮 / 分段开关输入搜索 / 弹层提示加载 / 空态骨架错误 / Markdown 代码 diff 评论文件 / 状态标签 / 登录关于边角页 / 深色特调动效收敛可访问性；只调颜色圆角间距字重阴影过渡，不碰任何布局属性与业务逻辑。35 项断言 + 9 页渲染冒烟 + 287 条 CSS 规则解析 + 37 个 js 语法检查全过。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

@@ -5,7 +5,7 @@
   'use strict';
   var U = window.Util, UI = window.UI, P = window.Pages;
 
-  var RESERVED = ['login', 'notifications', 'explore', 'search', 'settings', 'downloads', 'gists', 'gist', 'issues', 'pulls', 'orgs', 'topics', 'apps', 'sponsors', 'collections', 'trending', 'events', 'marketplace', 'about', 'profile', 'totp', 'library', 'stats', 'copilot', 'sessions', 'codespaces', 'componentlab'];
+  var RESERVED = ['login', 'notifications', 'explore', 'search', 'settings', 'downloads', 'gists', 'gist', 'issues', 'pulls', 'orgs', 'topics', 'apps', 'sponsors', 'collections', 'trending', 'events', 'marketplace', 'about', 'profile', 'totp', 'library', 'stats', 'copilot', 'sessions', 'codespaces'];
 
   /* 右上角「下载管理」入口的当前按钮实例（角标刷新用；不在该页时为 null） */
   var dlBtn = null;
@@ -1095,8 +1095,6 @@
       case 'copilot': return { name: 'copilot', ctx: { query: query } };
       case 'sessions': return { name: 'sessions', ctx: { query: query } };
       case 'codespaces': return { name: 'codespaces', ctx: { query: query } };
-      /* 组件预览：跟着外观设置走，不属于任何仓库 */
-      case 'componentlab': return { name: 'componentlab', ctx: { query: query } };
     }
 
     if (segs.length >= 2) {

@@ -21,7 +21,6 @@
  *   九、PR：改动文件、diff、编辑/新建/删除文件、行内评论、suggestion、
  *      审阅（批准/请求修改/评论）、解决对话、请求审阅者、合并/开关
  *   十、设备锁：BiometricPrompt + 系统锁屏备用 + 遮罩防绕过
- *   十一、组件预览页：完整组件库的验收页（设置 → 外观 → 组件预览）
  *
  * 官网没给第三方开放接口的，按用户口径一律不制作（不摆说明卡、不摆假按钮）：
  *   Copilot Chat 对话、真·服务器推送、远程登出会话、Wiki/blame/compare、
@@ -1875,79 +1874,6 @@ function confirmThen(title, msg, btn, danger, fn) {
     if (window.Store && window.Store.get('deviceLock') === 'on') syncLock(true);
   } catch (e) {}
 
-
-  /* ==================================================================
-   * 十一、组件预览页（设置 → 外观 → 组件预览）
-   * 完整组件库的验收页：tokens 色板 / 八类控件 / 六态 / 三态 / 排印 /
-   * 图标 / 数字 / 卡片层级 / 间距，全摆一页。以后改 tokens 一眼验全站。
-   * ================================================================== */
-  P.componentlab = {
-    title: function () { return t('组件预览'); },
-    render: function (ctx, host) {
-      function swatch(name, v) {
-        return '<span class="mx-lab-sw"><i style="background:var(' + v + ')"></i>' + esc(name) + '</span>';
-      }
-      function group(title, body) {
-        return '<div class="set-group-title">' + esc(title) + '</div><div class="card mx-p14">' + body + '</div>';
-      }
-      host.innerHTML = head(t('组件预览'), t('完整组件库验收页 · 改 tokens 后在这里一眼验全站')) +
-        capBar(t('本页摆出全部语义类、六种状态、三态与层级；点 chip / 设置行可切选中态，点「演示加载」看加载态。深浅色、强调色、圆角去「设置 → 外观」改，改完回来即时对照。')) +
-        '<button class="btn block" id="cl-appearance">' + window.icon('paintbrush', 14) + ' ' + esc(t('去外观设置')) + '</button>' +
-        group(t('设计变量 · tokens'),
-          '<div class="mx-lab-swatches">' +
-          swatch(t('强调色'), '--accent') + swatch(t('成功'), '--success') + swatch(t('危险'), '--danger') +
-          swatch(t('提醒'), '--attention') + swatch(t('完成'), '--done') +
-          swatch(t('主文本'), '--fg') + swatch(t('次文本'), '--fg-muted') + swatch(t('弱文本'), '--fg-subtle') +
-          '</div><div class="set-note mx-mt8">' + esc(t('间距 4 / 8 / 12 / 16 / 24；字重 400 / 600 / 700；圆角三档；缓动 cubic-bezier(.2,0,0,1)。')) + '</div>') +
-        group(t('按钮 · 六种状态'),
-          '<div class="rowflex mx-g6 mx-wrap">' +
-          '<button class="btn" id="cl-1">' + esc(t('默认')) + '</button>' +
-          '<button class="btn primary">' + esc(t('主要')) + '</button>' +
-          '<button class="btn" disabled>' + esc(t('禁用')) + '</button>' +
-          '<button class="btn loading">' + esc(t('加载')) + '</button>' +
-          '<button class="btn mx-err">' + esc(t('错误')) + '</button>' +
-          '<button class="btn mx-selected">' + esc(t('选中')) + '</button>' +
-          '</div><div class="set-note mx-mt8">' +
-          '<button class="btn sm" id="cl-demo">' + esc(t('演示加载 2 秒')) + '</button></div>') +
-        group(t('列表 / 分段 / 开关 / 标签 / 输入'),
-          '<div class="set-group"><button class="set-row" id="cl-row"><span class="k grow mx-tl"><b>' + esc(t('设置行')) + '</b>' +
-            '<span class="set-sub">' + esc(t('点我切换选中态')) + '</span></span>' + window.icon('chevron-right', 16) + '</button></div>' +
-          '<div class="mx-mt12">' + segBar('cl-seg', [{ key: 'a', label: t('看板') }, { key: 'b', label: t('表格') }, { key: 'c', label: t('路线图') }], 'a') + '</div>' +
-          '<div class="rowflex mx-g6 mx-mt12"><span class="switch on"><span class="knob"></span></span>' +
-          '<span class="switch"><span class="knob"></span></span>' +
-          '<span class="chip" id="cl-chip">' + esc(t('标签（可点）')) + '</span>' +
-          '<span class="chip active">' + esc(t('已选')) + '</span></div>' +
-          '<input class="input mx-mt12" placeholder="' + esc(t('输入框')) + '">' +
-          '<input class="input mx-mt8" value="' + esc(t('输入错误态')) + '" disabled>' +
-          '<div class="mx-error mx-mt8">' + esc(t('错误页样式：中文原因 + 怎么办')) + '</div>') +
-        group(t('三态 · 空 / 骨架 / 错误'),
-          '<div class="mx-empty"><div class="t">' + esc(t('这里什么都没有')) + '</div><div class="muted tiny">' + esc(t('空态统一文案与留白')) + '</div></div>' +
-          '<div class="mx-skeleton mx-mt8" style="height:14px"></div>' +
-          '<div class="mx-skeleton mx-mt8" style="height:14px;width:70%"></div>' +
-          '<div class="mx-error mx-mt8">' + esc(t('错误页：403 权限 / 404 未开启 / 429 限流 / 网络')) + '</div>') +
-        group(t('排印 · 图标 · 数字 · 层级'),
-          '<div class="mx-title">' + esc(t('大标题 20 / 700')) + '</div>' +
-          '<div class="mx-sub mx-mt4">' + esc(t('注释 12.5 · 行高 1.6 · 次文本色')) + '</div>' +
-          '<div class="rowflex mx-g6 mx-mt12">' +
-          [ 'star', 'git-branch', 'issue-opened', 'shield', 'search', 'gear' ].map(function (k) {
-            return '<span class="mx-ico">' + window.icon(k, 24) + '</span>';
-          }).join('') + '</div>' +
-          '<div class="mx-num mx-mt12">' + esc(t('等宽数字')) + '：393 · 1.2.21 · 1002021 · 12,480</div>' +
-          '<div class="mx-layer0 mx-p12 mx-mt12">' + esc(t('层级 0 · 底色')) + '</div>' +
-          '<div class="mx-layer1 mx-p12 mx-mt8">' + esc(t('层级 1 · 抬升')) + '</div>' +
-          '<div class="mx-layer2 mx-p12 mx-mt8">' + esc(t('层级 2 · 悬浮')) + '</div>');
-      UI.$('#cl-appearance', host).onclick = function () { window.Router.go('/settings'); };
-      var row = UI.$('#cl-row', host), chip = UI.$('#cl-chip', host), b1 = UI.$('#cl-1', host);
-      if (row) row.onclick = function () { row.classList.toggle('selected'); };
-      if (chip) chip.onclick = function () { chip.classList.toggle('active'); };
-      if (b1) b1.onclick = function () { b1.classList.add('mx-pressed'); setTimeout(function () { b1.classList.remove('mx-pressed'); }, 220); };
-      var demo = UI.$('#cl-demo', host);
-      if (demo) demo.onclick = function () {
-        demo.classList.add('loading'); setTimeout(function () { demo.classList.remove('loading'); }, 2000);
-      };
-      return Promise.resolve();
-    }
-  };
 
   window.Extras = { editPRFiles: editPRFiles, openWeb: openWeb, fail: fail, note: note };
 })();
