@@ -2135,11 +2135,6 @@
     "指派 Issue / 启动任务": "Assign an issue / start a task",
     "发帖 / 回复 / 表情 / 投票 / 标签 / 开关 / 答案": "Post / reply / reactions / poll / labels / close / answer",
     "探测仓库是否启用 Copilot 云代理；把 Issue 指派给 Copilot（可指定目标仓库 / 基分支 / 附加说明 / 模型 / 自定义代理）；直接用提示词启动云代理任务并可选自动开 PR。走 GitHub 公开预览 API，需要付费 Copilot 订阅与仓库权限。任务列表 / 详情原本用的端点不存在，按口径已整个取消。": "Detect whether the Copilot coding agent is available; assign an issue to Copilot (target repo / base branch / custom instructions / model / custom agent); start an agent task from a prompt and optionally create a PR. Uses public preview APIs and requires a paid Copilot subscription and repo permissions. Task list / detail was removed because its original endpoint did not exist.",
-    "提醒": "Attention",
-    "默认": "Default",
-    "禁用": "Disabled",
-    "加载": "Loading",
-    "已选": "Selected",
     "账号与设备": "Account & device",
     "技术细节": "Technical details",
     "打不开": "Unable to open",
@@ -2345,9 +2340,6 @@
     "项目看板": "Projects",
     "高级设置": "Advanced settings",
     "（多半是没有管理员权限）": " (most likely missing admin access)",
-    "朴素模式": "Plain mode",
-    "开：大圆角卡片流与更淡的描边": "On: larger cards, lighter strokes",
-    "关：维持现在这套界面": "Off: keep the current look",
     "译": "Translated"
   };
   window.I18N_STRINGS = S;

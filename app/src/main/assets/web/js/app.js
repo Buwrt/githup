@@ -129,7 +129,7 @@
         '<div class="page"><div class="card" style="padding:28px 20px;text-align:center;margin-top:48px">' +
         '<div style="color:var(--danger);margin-bottom:14px">' + window.icon('x-circle-fill', 40) + '</div>' +
         '<div style="font-size:17px;font-weight:600;margin-bottom:8px">' + title + '</div>' +
-        '<div class="muted mx-lh16">' + desc + '</div>' +
+        '<div class="muted" style="line-height:1.6">' + desc + '</div>' +
         (unknown
           ? '<div id="lockStatus" class="muted" style="margin-top:10px;font-size:12px">正在自动重试…</div>'
           : '') +
@@ -638,9 +638,6 @@
       r.setAttribute('data-accent', s.accent || 'blue');
       r.setAttribute('data-radius', s.radius || 'm');
       r.setAttribute('data-motion', s.motion === 'off' ? 'off' : 'on');
-      /* 朴素模式：只写属性，由 css/plain.css 决定要不要换皮。
-         默认 off —— 不开开关时界面与上一版逐像素一致。 */
-      r.setAttribute('data-plain', s.plain === 'on' ? 'on' : 'off');
     },
 
     /**

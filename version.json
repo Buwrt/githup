@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-25",
-  "size": 1423345,
-  "sha256": "f22f5c28095f07d0c0485960e636c73e9657d1574686ca6cc6cae0617136da99",
-  "src_sha256": "e938a1197dce551a81cd21d29d726145286972891bc62a0e9c40656b64c8323f",
-  "notes": "githup v1.2.21（同版本换包）；新增「朴素模式」界面：设置 → 外观 → 朴素模式，默认关，开启后套用 css/plain.css 的大圆角卡片流 / 极淡描边 / 克制强调色 / AMOLED 描边分层。只调颜色、圆角、间距节奏、字重字距、阴影、过渡六类属性；主体结构、路由、下载通道与换道、SHA/guard 校验、静默更新比对、版本号裁决、日志清理等整体算法一行未动；六色强调色与三档圆角在朴素模式下继续生效。19 项断言 + 12 项 computed-style 差异实测（10 项生效）+ 54 条 CSS 规则解析 + 3 个 js 语法检查全过。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1415263,
+  "sha256": "bb6f84371c27ef4cbd01419f3400c13af8d5efbef408fa3a0ee41e97050266fe",
+  "src_sha256": "d2f8e24a03c991234185aba12aa035ed06c3822fffc068118ce7cd73f9b14ed0",
+  "notes": "githup v1.2.21（同版本换包）；按「不存在的接口，功能全部取消」：讨论锁定/解锁、Copilot 任务状态（列表/详情）两个功能整段删除，不换名续做，相关 i18n 词条一并清掉。按「打折的接口存在，必须制作在合适位置」：Projects 拖拽排序/取消归档/草稿编辑/字段增删/视图设置、代码搜索 text-match 命中预览、Codespaces 端口与可见性、Copilot 启动任务全部保留，并在项目看板/代码搜索/Codespaces/Copilot 四个页面顶部加能力指引条，写明去哪个菜单点。52 项断言 + 9 页渲染冒烟全过。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

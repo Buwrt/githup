@@ -889,7 +889,7 @@
       '<div style="display:flex;align-items:center;gap:10px">' +
       '<span>' + window.icon('package', 22) + '</span>' +
       '<div style="min-width:0;flex:1">' +
-      '<div class="mx-b">' + U.esc(name) + '</div>' +
+      '<div style="font-weight:600">' + U.esc(name) + '</div>' +
       '<div class="muted tiny" style="overflow:hidden;text-overflow:ellipsis">' + U.esc(sub) + '</div>' +
       '</div>' +
       '<button class="icon-btn" data-act="menu">' + window.icon('kebab-horizontal', 20) + '</button>' +

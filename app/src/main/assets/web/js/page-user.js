@@ -910,7 +910,7 @@ var ed = UI.$('#edit', host);
     title: window.I18n.t('我的 Gist'),
     render: function (ctx, host) {
       if (!window.Session.isLogin) return window.needLogin(host);
-      host.innerHTML = '<div class="mx-p10-12">' +
+      host.innerHTML = '<div style="padding:10px 12px">' +
         UI.seg('gseg', [{ key: 'mine', label: window.I18n.t('我的') }, { key: 'starred', label: window.I18n.t('已 Star') }], ctx.query.type || 'mine') +
         '</div><div id="gl">' + UI.skeleton(4) + '</div>';
       UI.$$('#gseg button', host).forEach(function (b) {
@@ -1365,7 +1365,7 @@ var ed = UI.$('#edit', host);
       '<div class="rowflex" style="gap:12px;align-items:center;margin-bottom:14px">' +
       UI.avatar(u.login, u.avatar_url, 56) +
       '<span class="grow"><b>头像</b>' +
-      '<div class="tiny muted mx-mt4">GitHub 未开放头像上传接口，需在网页端修改。</div></span>' +
+      '<div class="tiny muted" style="margin-top:4px">GitHub 未开放头像上传接口，需在网页端修改。</div></span>' +
       '<button class="btn sm" style="flex:none" id="ep_avatar">去修改</button></div>' +
 
       '<div class="form-row"><label>昵称</label><input class="input" id="ep_name" value="' + U.esc(u.name || '') + '" placeholder="显示名称"></div>' +
@@ -1734,9 +1734,9 @@ var ed = UI.$('#edit', host);
     }
 
     var body = '<div style="display:flex;flex-direction:column;gap:6px">' +
-      (list.length ? list.map(function (a, i) { return row(a, i); }).join('') : '<div class="muted mx-empty">还没有保存的账号</div>') +
+      (list.length ? list.map(function (a, i) { return row(a, i); }).join('') : '<div class="muted" style="padding:16px;text-align:center">还没有保存的账号</div>') +
       '</div>' +
-      '<button class="set-row mx-mt12" id="acAdd"><span class="ico">' + window.icon('plus', 16) +
+      '<button class="set-row" id="acAdd" style="margin-top:12px"><span class="ico">' + window.icon('plus', 16) +
       '</span><span class="k">添加账号</span>' + window.icon('chevron-right', 16) + '</button>' +
       '<div class="set-note">切换不会删除任何账号，令牌都留在本机，可随时切回来。</div>';
 
@@ -2020,9 +2020,8 @@ var ed = UI.$('#edit', host);
   function appearanceSummary(s) {
     s = s || (window.Store.settings || window.Store.load());
     var theme = { auto: L('settings.appearance.auto'), light: L('settings.appearance.light'), dark: L('settings.appearance.dark') }[s.theme || 'auto'] || '';
-    var arr = [theme, ACC_NAME[s.accent || 'blue'] || '', RAD_NAME[s.radius || 'm'] || ''];
-    if (s.plain === 'on') arr.push(window.I18n.t('朴素模式'));
-    return arr.filter(Boolean).join(' · ');
+    return [theme, ACC_NAME[s.accent || 'blue'] || '', RAD_NAME[s.radius || 'm'] || '']
+      .filter(Boolean).join(' · ');
   }
 
   /** 弹层开着的时候只把那一行的摘要刷掉，不整页重载（重载会把弹层底下的滚动位置也带走） */
@@ -2038,7 +2037,6 @@ var ed = UI.$('#edit', host);
     var accent = s.accent || 'blue';
     var radius = s.radius || 'm';
     var motionOn = s.motion !== 'off';
-    var plainOn = s.plain === 'on';
     var font = String(s.codeFont || 13);
 
     var chips = ACCENTS.map(function (a) {
@@ -2072,10 +2070,6 @@ var ed = UI.$('#edit', host);
             window.I18n.t('动效'),
             motionOn ? window.I18n.t('开：过渡与回弹都在') : window.I18n.t('关：几乎无过渡'),
             'ap-motion', motionOn) +
-          switchItem('paintbrush',
-            window.I18n.t('朴素模式'),
-            plainOn ? window.I18n.t('开：大圆角卡片流与更淡的描边') : window.I18n.t('关：维持现在这套界面'),
-            'ap-plain', plainOn) +
         '</div></div>' +
 
       '<div class="ap-group"><div class="ap-title">' + L('settings.codeFont') + '</div>' +
@@ -2152,15 +2146,6 @@ var ed = UI.$('#edit', host);
                 window.I18n.t('动效'),
                 !off ? window.I18n.t('开：过渡与回弹都在') : window.I18n.t('关：几乎无过渡'));
             }
-            if (k === 'ap-plain') {
-              var pon = window.Store.load().plain !== 'on';
-              window.Store.set('plain', pon ? 'on' : 'off');
-              window.App.applyAppearance();
-              setSwitch(b, pon,
-                window.I18n.t('朴素模式'),
-                pon ? window.I18n.t('开：大圆角卡片流与更淡的描边') : window.I18n.t('关：维持现在这套界面'));
-              refreshAppearanceRow();
-            }
           };
         });
 
@@ -2207,7 +2192,7 @@ var ed = UI.$('#edit', host);
       if (!d) return UI.toast(window.I18n.t("无法获取配额"));
       UI.sheet({
         title: window.I18n.t("API 配额"),
-        body: '<div class="card mx-p14">' +
+        body: '<div class="card" style="padding:14px">' +
           '<div class="rowflex" style="justify-content:space-between"><span>核心接口</span><b>' + d.remaining + ' / ' + d.limit + '</b></div>' +
           '<div class="skel" style="height:6px;margin:10px 0;border-radius:3px;position:relative;overflow:hidden">' +
           '<span style="position:absolute;left:0;top:0;bottom:0;width:' + (d.remaining / d.limit * 100) + '%;background:var(--success)"></span></div>' +
@@ -2348,7 +2333,7 @@ var ed = UI.$('#edit', host);
         '<div class="center" style="padding:12px 0 6px">' +
         '<div style="display:flex;justify-content:center;color:var(--fg)">' + window.icon('mark-github', 52) + '</div>' +
         '<div style="font-size:20px;font-weight:600;margin-top:12px">githup</div>' +
-        '<div class="muted tiny mx-mt4">版本 ' + U.esc(appVer()) + ' · Android 上的 GitHub 客户端</div>' +
+        '<div class="muted tiny" style="margin-top:4px">版本 ' + U.esc(appVer()) + ' · Android 上的 GitHub 客户端</div>' +
         '<div class="muted tiny" style="margin-top:2px">把手里的 GitHub 装进口袋</div>' +
         '</div>' +
 
@@ -2465,7 +2450,7 @@ var ed = UI.$('#edit', host);
                 title: window.I18n.t("加入 QQ 群"),
                 body: '<div class="center" style="padding:6px 0 2px">' +
                   '<div style="font-size:22px;font-weight:600;letter-spacing:1px">' + ME.qq + '</div>' +
-                  '<div class="muted tiny mx-mt6">交流使用问题、反馈 Bug、获取更新</div>' +
+                  '<div class="muted tiny" style="margin-top:6px">交流使用问题、反馈 Bug、获取更新</div>' +
                   '</div>' +
                   '<div class="muted tiny" style="margin-top:12px;line-height:1.7">' +
                   window.I18n.t("点「一键加群」会尝试唤起 QQ；如果手机没装 QQ，选「复制群号」再手动搜索即可。") +

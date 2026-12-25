@@ -267,7 +267,7 @@
     el.setAttribute('style', 'padding:12px;margin:0 0 12px;border-color:var(--danger)');
     el.innerHTML = '<div style="font-weight:600;margin-bottom:6px">' +
       U.esc(window.I18n.t('议题功能已关闭')) + '</div>' +
-      '<div class="tiny muted mx-lh16">' +
+      '<div class="tiny muted" style="line-height:1.6">' +
       U.esc(window.I18n.t('服务端拒绝了创建：这个仓库关闭了议题功能。刚写的标题和正文还在这里，不会丢。')) +
       '</div>' +
       '<button class="btn block mt12" id="iss-off-open">' +
@@ -994,7 +994,7 @@
           var rmUrl = refUrl(repo, 'blob', readme.path, ref);
           html += '<div class="card"><div class="list-row static" style="flex-direction:column;align-items:stretch">' +
             '<div class="rowflex" style="justify-content:space-between;margin-bottom:8px">' +
-            '<span class="mx-b">' + U.esc(readme.name) + '</span>' +
+            '<span style="font-weight:600">' + U.esc(readme.name) + '</span>' +
             '<button class="btn sm" data-go="' + U.esc(rmUrl + (rmUrl.indexOf('?') >= 0 ? '&' : '?') + 'view=src') + '">查看源码</button></div>' +
             '<div id="readme"></div></div></div>';
         }
@@ -1544,7 +1544,7 @@
     function paintRender() {
       /* .md 自带的是排版，不带外边距（README 卡片的外壳才是 .card）；
          文件页没有那层壳，得自己留白，否则正文贴着边缘。 */
-      body.innerHTML = bar + '<div class="mx-p14" id="mdv"></div>';
+      body.innerHTML = bar + '<div id="mdv" style="padding:14px"></div>';
       /* path 原样传给渲染器：相对图片要按这份文档自己的目录去补 raw 地址，
          和官网在 Preview 里显示这张图用的是同一条路。 */
       window.MD.mount(UI.$('#mdv', body), text, { repo: repo.full_name, ref: ref, path: path });
@@ -1973,18 +1973,18 @@
       onMount: function () {
         var inp = root.querySelector('#isq'), box = root.querySelector('#isres');
         function go() {
-          box.innerHTML = '<div class="mx-p12"><div class="spinner"></div></div>';
+          box.innerHTML = '<div style="padding:12px"><div class="spinner"></div></div>';
           runIssueSearch(repo, inp.value).then(function (items) {
             if (!box.isConnected) return;
             box.innerHTML = items.length
               ? items.map(function (x) { return issueRow(x, repo, false); }).join('')
-              : '<div class="muted tiny mx-p14">' + I.t('没有匹配的议题') + '</div>';
+              : '<div class="muted tiny" style="padding:14px">' + I.t('没有匹配的议题') + '</div>';
             window.bindRepoCards(box);
             UI.$$('[data-go]', box).forEach(function (b) {
               b.onclick = function () { UI.closeSheet(); window.Router.go(b.getAttribute('data-go')); };
             });
           }).catch(function (e) {
-            box.innerHTML = '<div class="muted tiny mx-p14">' + I.t('搜索失败：') + U.esc(e.message || '') + '</div>';
+            box.innerHTML = '<div class="muted tiny" style="padding:14px">' + I.t('搜索失败：') + U.esc(e.message || '') + '</div>';
           });
         }
         root.querySelector('[data-no]').onclick = function () { UI.closeSheet(); };
@@ -2632,7 +2632,7 @@
           }).join('') + '</select>' +
           '<div class="hint">换分支会重新读取那个分支上的工作流参数。</div></div>' +
           '<div id="wf-inputs"><div class="muted tiny">正在读取这个工作流声明的参数…</div></div>' +
-          '<div class="hint mx-mt8">触发后 GitHub 会开始构建，完成后回到这里点开运行记录即可下载产物（APK）。</div>';
+          '<div class="hint" style="margin-top:8px">触发后 GitHub 会开始构建，完成后回到这里点开运行记录即可下载产物（APK）。</div>';
         var root = document.getElementById('sheet-root');
         var inputs = [];
         UI.sheet({
@@ -2843,7 +2843,7 @@
           (it.type === 'environment' ? ' placeholder="' + window.I18n.t("环境名，如 production") + '"' : '') + '>';
       }
       return '<div class="field"><label>' + U.esc(it.name) +
-        (it.required ? ' <b class="mx-danger">*</b>' : '') + '</label>' + ctl + hint +
+        (it.required ? ' <b style="color:var(--danger)">*</b>' : '') + '</label>' + ctl + hint +
         (it.type && it.type !== 'string' ? '<div class="hint tiny">类型：' + U.esc(it.type) + '</div>' : '') +
         '</div>';
     }).join('');
@@ -3232,7 +3232,7 @@
       '<option value="make" selected>用口令生成（在 App 内生成，推荐）</option>' +
       '<option value="import">用已有的 keystore（粘贴 Base64）</option>' +
       '</select>' +
-      '<div class="mx-mt10" id="sg-make">' +
+      '<div id="sg-make" style="margin-top:10px">' +
       '<div class="field"><label class="sub">签名口令</label>' +
       '<input class="input mono" id="sg-seed" type="text" autocomplete="off" ' +
       'autocapitalize="none" spellcheck="false" placeholder="' + window.I18n.t("输入英文字母和数字，例如 githup2024abc") + '">' +
@@ -3241,7 +3241,7 @@
       '<button class="btn block" id="sg-gen">' + window.icon('key', 15) + ' 生成签名</button>' +
       '<div class="hint" id="sg-res"></div>' +
       '</div>' +
-      '<div class="mx-mt10" id="sg-import" hidden>' +
+      '<div id="sg-import" hidden style="margin-top:10px">' +
       '<div class="field"><label class="sub">keystore（Base64）</label>' +
       '<textarea class="textarea mono tiny" id="sg-b64" rows="3" spellcheck="false"' +
       ' autocapitalize="none" autocorrect="off" ' +
@@ -3256,7 +3256,7 @@
       '<div class="field"><label class="sub">密钥密码</label>' +
       '<input class="input" id="sg-kp" type="text" autocomplete="off" spellcheck="false" placeholder="key password"></div>' +
       '</div>' +
-      '<div class="field mx-mt10"><label class="sub">密钥写在哪里</label>' +
+      '<div class="field" style="margin-top:10px"><label class="sub">密钥写在哪里</label>' +
       '<select class="input" id="sg-mode">' +
       '<option value="secrets" selected>仓库 Secrets（推荐，配置里只留变量名）</option>' +
       '<option value="plain">明文写进配置（仅私有仓库，公开仓库会泄露密钥）</option>' +
@@ -3278,7 +3278,7 @@
       '<details class="wf-preview" id="wf-box" open><summary>查看并编辑将要写入的配置</summary>' +
       '<textarea class="textarea mono tiny" id="wf-code" rows="16" spellcheck="false"' +
       ' autocapitalize="none" autocorrect="off"></textarea>' +
-      '<div class="mx-mt6"><button class="btn sm" data-reset>恢复默认模板</button></div>' +
+      '<div style="margin-top:6px"><button class="btn sm" data-reset>恢复默认模板</button></div>' +
       '<div class="hint err-hint" id="wf-err"></div></details>';
 
     var root = document.getElementById('sheet-root');
@@ -3368,7 +3368,7 @@
       if (tip) {
         var plain = v('#sg-mode') === 'plain';
         tip.innerHTML = plain
-          ? '<b class="mx-danger">密钥会明文写进配置文件，公开仓库任何人都能看到，请谨慎。</b>'
+          ? '<b style="color:var(--danger)">密钥会明文写进配置文件，公开仓库任何人都能看到，请谨慎。</b>'
           : window.I18n.t("需要在仓库里添加 ") + SIGN_SECRETS.join('、') + window.I18n.t(" 四个 Secret，配置里只会出现变量名。");
       }
       var help = root.querySelector('#sg-help');
@@ -3441,7 +3441,7 @@
         ta.addEventListener('input', function () {
           edited = true;
           var lab = root.querySelector('#wf-note-label');
-          if (lab) lab.innerHTML = '修改说明 <b class="mx-danger">（改了配置，必填）</b>';
+          if (lab) lab.innerHTML = '修改说明 <b style="color:var(--danger)">（改了配置，必填）</b>';
           validate();
         });
         var reset = root.querySelector('[data-reset]');
@@ -3555,7 +3555,7 @@
     var canRelease = canPush(repo);
 
     box.innerHTML =
-      (canRelease ? '<div class="mx-p10-12">' +
+      (canRelease ? '<div style="padding:10px 12px">' +
         '<button class="btn primary block" id="newrel">' + window.icon('tag', 15) + ' 创建新的发布版本</button></div>' : '') +
       '<div id="rlist">' + UI.skeleton(4) + '</div>';
 
@@ -3804,7 +3804,7 @@
     var MAX_ASSET = 200 * 1024 * 1024;
 
     var body =
-      '<div class="field"><label>标签版本 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>标签版本 <span style="color:var(--danger)">*</span></label>' +
       '<input class="input mono" id="rl-tag" placeholder="v1.0.0" autocomplete="off">' +
       '<div class="hint">如果标签不存在，会自动基于目标分支创建。</div></div>' +
       '<div class="field"><label>目标分支</label>' +
@@ -3995,7 +3995,7 @@
     var root = document.getElementById('sheet-root');
 
     var body =
-      '<div class="field"><label>文件路径' + (isNew ? ' <span class="mx-danger">*</span>' : '') + '</label>' +
+      '<div class="field"><label>文件路径' + (isNew ? ' <span style="color:var(--danger)">*</span>' : '') + '</label>' +
       (isNew
         ? '<input class="input mono" id="ef-path" value="' + U.esc(path) + '" placeholder="例如 docs/guide.md" spellcheck="false">'
         : '<input class="input mono" id="ef-path" value="' + U.esc(path) + '" readonly>' +
@@ -4013,7 +4013,7 @@
         '<textarea class="ed-ta" id="ef-body" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"></textarea>' +
       '</div>' +
       '<div class="hint" id="ef-stat"></div></div>' +
-      '<div class="field"><label>提交信息 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>提交信息 <span style="color:var(--danger)">*</span></label>' +
       '<input class="input" id="ef-msg" placeholder="' + U.esc(isNew ? 'Create ' + name : 'Update ' + name) + '"></div>' +
       '<div class="muted tiny">提交后会立即写入该分支。若改动涉及多个文件，建议在网页端一起处理。</div>';
 
@@ -4305,11 +4305,11 @@
     var text = f.text;
     host.setAttribute('data-inline', '1');
     host.innerHTML =
-      '<div class="inline-edit mx-p10-12">' +
+      '<div class="inline-edit" style="padding:10px 12px">' +
         '<div class="field"><label>' + window.I18n.t('提交到分支') + '</label>' +
           branchSelectHtml('ie-branch', branches, ref) +
           '<div class="hint">' + window.I18n.t('换成本仓库其他分支就能把改动提交过去；当前分支以外的分支需要有写权限。') + '</div></div>' +
-        '<div class="field"><label>' + window.I18n.t('提交信息') + ' <span class="mx-danger">*</span></label>' +
+        '<div class="field"><label>' + window.I18n.t('提交信息') + ' <span style="color:var(--danger)">*</span></label>' +
           '<input class="input" id="ie-msg" placeholder="' + U.esc('Update ' + name) + '"></div>' +
         '<div class="rowflex" style="justify-content:flex-end;gap:8px;margin-bottom:6px">' +
           '<button class="btn sm" id="ie-wrap"></button>' +
@@ -4418,7 +4418,7 @@
     var files = null;     // 文件夹展开后的文件清单（含相对路径）
 
     var body =
-      '<div class="field"><label>选择文件或文件夹 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>选择文件或文件夹 <span style="color:var(--danger)">*</span></label>' +
       '<div class="upload-box">' +
       '<div style="display:flex;gap:8px">' +
       '<button class="btn block" style="flex:1" id="uf-pick">' + window.icon('upload', 15) + ' 选择文件</button>' +
@@ -4429,7 +4429,7 @@
       '</div></div>' +
       '<div class="field"><label>上传到目录</label>' +
       '<input class="input mono" id="uf-dir" value="' + U.esc(dirpath || '') + '" placeholder="留空则上传到仓库根目录"></div>' +
-      '<div class="field"><label>提交信息 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>提交信息 <span style="color:var(--danger)">*</span></label>' +
       '<input class="input" id="uf-msg" placeholder="Add files via upload"></div>' +
       '<div class="field"><label>分支</label>' +
       '<input class="input mono" id="uf-branch" value="' + U.esc(ref || repo.default_branch) + '"></div>' +
@@ -5287,7 +5287,7 @@
   function tabMilestones(repo, ctx, box) {
     var state = ctx.query.ms || 'open';
     var canEdit = window.Session.isLogin && canPush(repo);
-    box.innerHTML = '<div class="mx-p10-12">' +
+    box.innerHTML = '<div style="padding:10px 12px">' +
       UI.seg('msseg', [{ key: 'all', label: window.I18n.t('全部') }, { key: 'open', label: window.I18n.t('进行中') }, { key: 'closed', label: window.I18n.t('已结束') }], state) +
       '</div><div id="msl">' + UI.skeleton(4) + '</div>';
     UI.$$('#msseg button', box).forEach(function (b) {
@@ -5367,7 +5367,7 @@
         '<div class="section-title">' + window.icon('issue-closed', 14) + ' 已完成（' + done.length + '）</div>' +
         (done.length ? '<div class="list">' + done.map(row).join('') + '</div>'
           : '<div class="muted tiny" style="padding:8px 12px">还没有。</div>') +
-        '<div class="muted tiny mx-p12">' +
+        '<div class="muted tiny" style="padding:12px">' +
         (canEdit ? window.I18n.t("点一条议题就把它关闭 / 重新打开 —— GitHub 没有单独的「完成」语义，勾掉就是关闭。") +
           (items.some(function (i) { return i.pull_request; }) ? window.I18n.t("列表里的拉取请求也是同理，不会被真的合并。") : '')
           : window.I18n.t("没有写权限，只能看进度。")) + '</div>';
@@ -5431,7 +5431,7 @@
 
     UI.sheet({
       title: isNew ? window.I18n.t("新建里程碑") : window.I18n.t("编辑里程碑"),
-      body: '<div class="field"><label>标题 <span class="mx-danger">*</span></label>' +
+      body: '<div class="field"><label>标题 <span style="color:var(--danger)">*</span></label>' +
         '<input class="input" id="ms-t" value="' + U.esc(edit ? edit.title : '') + '" placeholder="例如 v1.2.0"></div>' +
         '<div class="field"><label>截止日期</label>' +
         '<input class="input" id="ms-d" type="date" value="' + U.esc(due) + '">' +
@@ -5509,7 +5509,7 @@
 
       /* ---- 基础信息（可编辑） ---- */
       '<div class="set-group-title">基础信息</div>' +
-      '<div class="card mx-p14">' +
+      '<div class="card" style="padding:14px">' +
       '<div class="field"><label>仓库名称</label>' +
       '<input class="input" id="s-name" value="' + U.esc(repo.name) + '"' + (canEdit ? '' : ' disabled') + '>' +
       '<div class="hint">重命名后旧地址会自动跳转到新地址。</div></div>' +
@@ -5527,8 +5527,8 @@
 
       /* ---- 高级设置（官网设置页那一截） ---- */
       '<div class="set-group-title">高级设置</div>' +
-      '<div class="card mx-p14">' +
-      '<div class="tiny muted mx-lh16">' +
+      '<div class="card" style="padding:14px">' +
+      '<div class="tiny muted" style="line-height:1.6">' +
       window.I18n.t("分支保护、Webhooks、Pages、部署密钥、Actions 变量与密钥 —— 能读能改的都在里面，") +
       window.I18n.t("只开放了只读的部分会明说并给网页端入口。</div></div>") +
       '<button class="btn block mt12" id="s-adv">' + window.icon('gear', 14) +
@@ -5539,7 +5539,7 @@
 
       /* ---- 协作者与邀请 ---- */
       '<div class="set-group-title">协作者与邀请</div>' +
-      '<div class="card mx-p14">' +
+      '<div class="card" style="padding:14px">' +
       '<div class="rowflex" style="gap:10px;align-items:flex-start">' +
       '<span style="flex:none;margin-top:2px">' + window.icon('people', 16) + '</span>' +
       '<span class="grow"><b>谁能动这个仓库</b>' +
@@ -5554,27 +5554,27 @@
 
       /* ---- 可见性 ---- */
       '<div class="set-group-title">可见性</div>' +
-      '<div class="card mx-p14">' +
+      '<div class="card" style="padding:14px">' +
       '<div class="rowflex" style="gap:10px;align-items:flex-start">' +
       '<span style="flex:none;margin-top:2px">' + window.icon(repo.private ? 'lock' : 'globe', 16) + '</span>' +
       '<span class="grow"><b>' + (repo.private ? window.I18n.t('私有仓库') : window.I18n.t('公开仓库')) + '</b>' +
-      '<div class="tiny muted mx-mt4">' +
+      '<div class="tiny muted" style="margin-top:4px">' +
       (repo.private ? window.I18n.t("只有你和你选择的人可以查看。") : window.I18n.t("任何人都可以查看这个仓库。")) + '</div></span></div>' +
       (canEdit ? '<button class="btn block mt12" id="s-vis">' + window.icon('sync', 14) +
         window.I18n.t(" 改为") + (repo.private ? window.I18n.t('公开') : window.I18n.t("私有")) + '</button>' : '') +
       '</div>' +
 
       (canEdit ? '<div class="section"></div>' +
-        '<div class="set-group-title mx-danger">危险区域</div>' +
-        '<div class="card mx-p14">' +
+        '<div class="set-group-title" style="color:var(--danger)">危险区域</div>' +
+        '<div class="card" style="padding:14px">' +
         '<div class="rowflex" style="gap:10px;align-items:flex-start;padding-bottom:12px;border-bottom:1px solid var(--border-muted)">' +
         '<span class="grow"><b>' + (repo.archived ? window.I18n.t('取消归档') : window.I18n.t('归档仓库')) + '</b>' +
-        '<div class="tiny muted mx-mt4">' +
+        '<div class="tiny muted" style="margin-top:4px">' +
         (repo.archived ? window.I18n.t("归档后仓库为只读状态，取消后可恢复写入。") : window.I18n.t("归档后仓库变为只读，任何人都无法推送。")) + '</div></span>' +
         '<button class="btn sm" style="flex:none" id="s-arch">' + (repo.archived ? window.I18n.t('取消归档') : '归档') + '</button></div>' +
         '<div class="rowflex" style="gap:10px;align-items:flex-start;padding-top:12px">' +
-        '<span class="grow"><b class="mx-danger">删除仓库</b>' +
-        '<div class="tiny muted mx-mt4">此操作不可撤销，所有代码、议题、PR 都会被永久删除。</div></span>' +
+        '<span class="grow"><b style="color:var(--danger)">删除仓库</b>' +
+        '<div class="tiny muted" style="margin-top:4px">此操作不可撤销，所有代码、议题、PR 都会被永久删除。</div></span>' +
         '<button class="btn sm danger" style="flex:none;border-color:var(--danger)" id="s-del">删除</button></div>' +
         '</div>' : '') +
 
@@ -5596,7 +5596,7 @@
       '<div class="card" style="padding:12px 14px;margin-top:12px"><div class="tiny muted">' +
       window.I18n.t("议题 / Projects / Wiki / Discussions 的开关，GitHub 未开放 REST API，") +
       window.I18n.t("需要前往网页端设置。</div></div>") +
-      '<div class="card mx-mt12"><button class="btn block" id="s-web">' +
+      '<div class="card" style="margin-top:12px"><button class="btn block" id="s-web">' +
       window.icon('link-external', 14) + window.I18n.t(" 在浏览器打开仓库设置</button></div>");
 
     // ---- 绑定 ----
@@ -5900,7 +5900,7 @@
       '<button class="btn sm" data-md="attach" title="' + window.I18n.t("插入图片或视频") + '">' + window.icon('image', 14) + '</button>' +
       '<button class="btn sm" data-md="preview" style="margin-left:auto">预览</button></div>' +
       '<textarea class="textarea issue-body" id="ib" placeholder="' + window.I18n.t("详细描述、复现步骤、环境信息…") + '"></textarea></div>' +
-      '<div id="prev" class="card mx-p12" hidden></div>' +
+      '<div id="prev" class="card" hidden style="padding:12px"></div>' +
       '<div class="field"><label>标签</label><div id="lbwrap" class="rowflex wrap"><span class="muted tiny">加载中…</span></div></div>' +
       /* 官方新建议题侧栏：指派人、里程碑 */
       '<div class="field"><label>指派人</label><div id="iawrap" class="rowflex wrap"><span class="muted tiny">加载中…</span></div></div>' +
@@ -6225,14 +6225,14 @@
       '<div class="hint">从哪个仓库拉代码。支持 <span class="mono">owner/repo</span>、' +
       '<span class="mono">owner:分支</span>，只写分支名则视为本仓库的分支。</div></div>' +
 
-      '<div class="field"><label>源分支 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>源分支 <span style="color:var(--danger)">*</span></label>' +
       '<div id="pr-hb-wrap"><input class="input mono" id="pr-hb" placeholder="' + window.I18n.t("选择来源仓库后自动加载") + '" autocomplete="off"></div></div>' +
 
-      '<div class="field"><label>目标分支 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>目标分支 <span style="color:var(--danger)">*</span></label>' +
       '<div id="pr-bb-wrap"><input class="input mono" id="pr-bb" value="' + U.esc(base) + '" autocomplete="off"></div>' +
       '<div class="hint">合进 ' + U.esc(owner) + '/' + U.esc(name) + ' 的哪个分支。</div></div>' +
 
-      '<div class="field"><label>标题 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>标题 <span style="color:var(--danger)">*</span></label>' +
       '<input class="input" id="pr-title" placeholder="' + window.I18n.t("简洁描述这次改动") + '"></div>' +
 
       '<div class="field"><label>说明（支持 Markdown）</label>' +
@@ -6243,7 +6243,7 @@
       '<button class="btn sm" data-md="attach" title="' + window.I18n.t("插入图片或视频") + '">' + window.icon('image', 14) + '</button>' +
       '<button class="btn sm" data-md="preview" style="margin-left:auto">预览</button></div>' +
       '<textarea class="textarea" id="pr-body" placeholder="' + window.I18n.t("改了什么、为什么改、怎么验证…") + '"></textarea></div>' +
-      '<div id="pr-prev" class="card mx-p12" hidden></div>' +
+      '<div id="pr-prev" class="card" hidden style="padding:12px"></div>' +
 
       '<div class="field"><label>选项</label>' +
       '<label class="rowflex" style="gap:8px;padding:8px 0"><input type="checkbox" id="pr-draft" style="width:16px;height:16px">' +
@@ -6347,10 +6347,10 @@
                 window.I18n.t(" 这两个分支没有差异，没什么可合并的。</span>");
               return;
             }
-            cmpEl.innerHTML = '<div class="muted tiny mx-lh17">' +
+            cmpEl.innerHTML = '<div class="muted tiny" style="line-height:1.7">' +
               window.icon('git-commit', 13) + ' ' + n + window.I18n.t(" 个提交　") +
               window.icon('file', 13) + ' ' + files + window.I18n.t(" 个文件变更</div>") +
-              ((d.commits && d.commits[0]) ? '<div class="tiny mx-mt4">最新：' +
+              ((d.commits && d.commits[0]) ? '<div class="tiny" style="margin-top:4px">最新：' +
                 U.esc(d.commits[0].commit.message.split('\n')[0]) + '</div>' : '');
             // 标题留空时用最新提交的标题兜底，跟 GitHub 网页版一样
             var tEl = root.querySelector('#pr-title');
@@ -6586,7 +6586,7 @@
 
       /* ---------- 新建模式 ---------- */
       '<div id="m-create">' +
-      '<div class="field"><label>仓库名称 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>仓库名称 <span style="color:var(--danger)">*</span></label>' +
       '<input class="input" id="rn" placeholder="my-awesome-project" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<div class="hint">只能包含字母、数字、连字符（-）、下划线（_）和点（.）</div></div>' +
       '<div class="field"><label>简介</label>' +
@@ -6619,10 +6619,10 @@
 
       /* ---------- 导入模式 ---------- */
       '<div id="m-import" hidden>' +
-      '<div class="field"><label>源仓库地址 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>源仓库地址 <span style="color:var(--danger)">*</span></label>' +
       '<input class="input" id="iurl" type="text" placeholder="https://github.com/用户名/仓库.git" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<div class="hint">填写要导入的 Git 仓库地址，支持 GitHub / GitLab / Bitbucket 等公开仓库。</div></div>' +
-      '<div class="field"><label>新仓库名称 <span class="mx-danger">*</span></label>' +
+      '<div class="field"><label>新仓库名称 <span style="color:var(--danger)">*</span></label>' +
       '<input class="input" id="iname" placeholder="' + window.I18n.t("导入后在你账号下的仓库名") + '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>' +
       '<div class="field"><label>可见性</label>' +
       '<div class="newrepo-radio on" data-vis="public"><span class="dot"></span><span class="grow">' +
@@ -6798,7 +6798,7 @@
             var r2 = document.getElementById('sheet-root');
             UI.sheet({
               title: window.I18n.t("仓库已创建"),
-              body: '<div class="card mx-card">' +
+              body: '<div class="card" style="padding:14px;margin-bottom:12px">' +
                 '<div class="rowflex" style="gap:10px;align-items:center">' +
                 '<span class="ok-badge">' + window.icon('check', 15) + '</span>' +
                 '<span class="grow"><b>' + U.esc(full) + '</b>' +
@@ -7016,14 +7016,14 @@
       box.innerHTML =
         /* ---- 我的权限 ---- */
         '<div class="set-group-title">我的权限</div>' +
-        '<div class="card mx-p14">' +
+        '<div class="card" style="padding:14px">' +
         '<div class="rowflex" style="gap:10px;align-items:flex-start">' +
         '<span style="flex:none;margin-top:2px">' + window.icon((levelOf(mine) || {}).icon || 'person', 18) + '</span>' +
         '<span class="grow"><b>' + U.esc(me || window.I18n.t('未登录')) + '　' + U.esc(levelText(mine)) + '</b>' +
         '<div class="tiny muted" style="margin-top:4px;line-height:1.5">' +
         U.esc((levelOf(mine) || {}).desc || window.I18n.t("取不到你的权限，可能没有访问这个仓库。")) +
         '</div></span></div>' +
-        (isAdmin ? '' : '<div class="tiny muted mx-mt10">' +
+        (isAdmin ? '' : '<div class="tiny muted" style="margin-top:10px">' +
           window.I18n.t("邀请、改权限、移除都只有 Admin 能做，下面的按钮已置灰。</div>")) +
         '</div>' +
 
@@ -7035,7 +7035,7 @@
             (listErr || window.I18n.t("还没有协作者。")) + '</div></div>') +
         (people.length ? '<div class="tiny muted" style="padding:8px 14px 0;line-height:1.5">' +
           window.I18n.t("点一条 = 改权限；长按一条 = 移除等操作。</div>") : '') +
-        '<div class="card mx-mt12">' +
+        '<div class="card" style="margin-top:12px">' +
         rowBtn({ id: 'cb-inv', icon: 'person', label: window.I18n.t('邀请协作者'), primary: true, on: isAdmin }) +
         '</div>' +
 
@@ -7131,7 +7131,7 @@
         title: who + window.I18n.t(" 的邀请"),
         body: '<div class="card" style="padding:12px 14px"><div class="tiny muted">' +
           window.I18n.t("当前：") + U.esc(levelText(cur)) + window.I18n.t("。对方还没接受，可以先改等级再通知他。</div></div>") +
-          '<div class="card mx-mt12">' +
+          '<div class="card" style="margin-top:12px">' +
           '<button class="btn block" id="iv-lv"' + (isAdmin ? '' : ' disabled') + '>' +
           window.icon('shield', 15) + window.I18n.t(" 改邀请的权限</button>") +
           '<button class="btn block" id="iv-link">' + window.icon('link', 15) + ' 复制链接催他</button>' +

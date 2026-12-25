@@ -15,46 +15,48 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`f22f5c28095f07d0c0485960e636c73e9657d1574686ca6cc6cae0617136da99`
-- APK 大小：`1423345` B
-- 源码指纹 `src_sha256`：`e938a1197dce551a81cd21d29d726145286972891bc62a0e9c40656b64c8323f`
+- APK SHA-256：`bb6f84371c27ef4cbd01419f3400c13af8d5efbef408fa3a0ee41e97050266fe`
+- APK 大小：`1415263` B
+- 源码指纹 `src_sha256`：`d2f8e24a03c991234185aba12aa035ed06c3822fffc068118ce7cd73f9b14ed0`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**把候选设计稿做成「朴素模式」界面**
+**不存在的接口：功能全部取消；打折的真接口：必须制作在合适位置**
 
-上一轮只给预览让用户决定；本轮落地为可开关的模式，默认关。
+### 一、整段取消（不换名续做）
 
-### 入口与开关
+| 取消的功能 | 原本的问题 |
+|---|---|
+| 讨论「锁定 / 解锁」 | 当初用的 `lockDiscussion` / `unlockDiscussion`
+  在 GraphQL Mutation 里不存在；上一轮换成了 `lockLockable`，本轮按口径整个删掉 |
+| Copilot「任务状态」（列表 / 详情） | 当初用的
+  `/repos/.../copilot/agent-tasks` 不存在；上一轮换成了
+  `/agents/repos/.../tasks`，本轮按口径整个删掉 |
 
-- 设置 → 外观 → 新增「朴素模式」开关（Store 键 `plain`）
-- `App.applyAppearance()` 写 `<html data-plain="on|off">`，
-  外观行摘要开启时附「朴素模式」；英文补 3 条词条
-- `index.html` 在 `miuix.css` 之后引入 `css/plain.css`；
-  该层每条规则都带 `html[data-plain="on"]` 限定，默认完全不生效
+连带清掉：菜单项、mutation 常量、`viewerCanLock` 查询字段、`data-ct` 绑定、
+讨论页标题里的「锁定」字样、8 条废弃英文词条。
 
-### 视觉内容
+### 二、打折但真实存在的接口：保留 + 放到合适位置
 
-- 大圆角卡片流 + 1px 顶部高光 + 极淡描边；分割线内缩 16px
-- 主按钮轻渐变与按压缩放；chip / 分段选中态改淡蓝底蓝字
-- 深色黑底阴影看不见 → 改描边 + 抬升底色，AMOLED 不糊
-- 动效曲线收敛、高对比度与减少动效偏好适配
+| 能力 | 入口位置（页顶新增能力指引条写明） |
+|---|---|
+| Projects 上移/下移、取消归档、编辑草稿 | 项目看板 → 点条目 → 菜单 |
+| Projects 字段管理、视图设置 | 项目看板 → ⋯ 项目操作 |
+| 代码搜索命中片段（text-match） | 代码搜索页，结果卡片直接显示 |
+| Codespaces 转发端口 / 改可见性 | Codespaces 页 → 点某个 Codespace → 转发的端口 |
+| Copilot 启动任务（模型 / 自定义代理 / 自动开 PR） | Copilot 页 →「启动任务」页签 |
 
-### 主体与整体算法（硬约束）
+四个页面顶部统一加一条能力指引，用户不用猜藏在哪层弹层里。
 
-只调颜色 / 圆角 / 间距节奏 / 字重字距 / 阴影 / 过渡六类属性；
-DOM 结构、类名、路由、页面入口、下载通道与换道、SHA/guard 校验、
-静默更新比对、版本号裁决、日志清理一律不动；不碰 display / position。
-`--mx-c-r` / `--mx-c-ac` 取 `var(--rad)` / `var(--accent)`，
-六色强调色与三档圆角在朴素模式下继续生效。
+保留：指派 Issue 给 Copilot（官方 `copilot-swe-agent[bot]`）、
+Discussions 全套、Insights、Security、高级设置、PR 完整形态、
+设备锁双通道、归类修正、MIUIX 视觉层等全部不变。
 
-保留：官网功能完整形态、接口取消口径、设备锁双通道、归类修正、
-11 组精修层、组件层 tokens 与 153 处收编、下载/日志/更新链路。
+官网没开放接口的 Copilot Chat、真·服务器推送、远程登出会话、
+Wiki/blame/compare、Projects 工作流仍不摆假按钮。
 
-验证：19 项断言 + 12 项 computed-style 差异实测（10 项生效）+
-54 条 CSS 规则解析 + 3 个 js `node --check` 全过；
-`guard/assets.sha` 42 条逐条自洽。
+验证：52 项静态断言 + 9 个页面 jsdom 渲染冒烟全过，`node --check` 全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

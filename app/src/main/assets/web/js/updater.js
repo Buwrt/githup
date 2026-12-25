@@ -484,7 +484,7 @@
         '<div class="center" style="padding:4px 0 2px">' +
           '<div style="display:flex;justify-content:center;color:var(--fg)">' + window.icon(force ? 'rocket' : 'package', 40) + '</div>' +
           '<div style="font-size:17px;font-weight:600;margin-top:10px">' + esc(info.latest) + '</div>' +
-          '<div class="muted tiny mx-mt4">当前 ' + esc(info.current) +
+          '<div class="muted tiny" style="margin-top:4px">当前 ' + esc(info.current) +
             (info.size ? ' · APK ' + esc(info.size) : '') +
             (info.published ? ' · ' + esc(fmtDate(info.published)) : '') + '</div>' +
           /*
