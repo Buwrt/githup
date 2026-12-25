@@ -1,7 +1,7 @@
 # 源码与 APK 上传清单 · Buwrt/githup
 
 > 本文件由同步流程写入，用于直接核对「源码和 APK 到底传没传」。
-> 同步时间：2026-12-25（北京时间）
+> 同步时间：2026-12-26（北京时间）
 
 ## 这个库里有什么
 
@@ -15,48 +15,35 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`bb6f84371c27ef4cbd01419f3400c13af8d5efbef408fa3a0ee41e97050266fe`
-- APK 大小：`1415263` B
-- 源码指纹 `src_sha256`：`d2f8e24a03c991234185aba12aa035ed06c3822fffc068118ce7cd73f9b14ed0`
+- APK SHA-256：`3e8ae947a79fbe48c297198dd2d097ab2caa27aade6cd6074ffc78a520da9e7f`
+- APK 大小：`1415431` B
+- 源码指纹 `src_sha256`：`31a0aa51fc9a85c85c9c275b81fbf683bdf64cc28b8b6a242cb3521b480f5af5`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**不存在的接口：功能全部取消；打折的真接口：必须制作在合适位置**
+**修复「设置 → 外观 → 动效」开关**
 
-### 一、整段取消（不换名续做）
+### 根因
 
-| 取消的功能 | 原本的问题 |
-|---|---|
-| 讨论「锁定 / 解锁」 | 当初用的 `lockDiscussion` / `unlockDiscussion`
-  在 GraphQL Mutation 里不存在；上一轮换成了 `lockLockable`，本轮按口径整个删掉 |
-| Copilot「任务状态」（列表 / 详情） | 当初用的
-  `/repos/.../copilot/agent-tasks` 不存在；上一轮换成了
-  `/agents/repos/.../tasks`，本轮按口径整个删掉 |
+`appearanceSheet()` 里 `ap-motion` 分支：先 `Store.set` 把值翻转，
+却把点击前的旧状态 `!off` 传给 `setSwitch` 和副标题三元。
+于是实际状态与视觉开关永远相反、慢一拍 —— 用户看到的就是
+「关掉后打不开、有时连关都关不掉」。玻璃胶囊那枚传的是新状态，本来就对。
 
-连带清掉：菜单项、mutation 常量、`viewerCanLock` 查询字段、`data-ct` 绑定、
-讨论页标题里的「锁定」字样、8 条废弃英文词条。
+### 改法
 
-### 二、打折但真实存在的接口：保留 + 放到合适位置
+- 用 `wasOff` 记点击前是否关，`nowOn = wasOff` 即本次翻转后的新状态
+- `Store.set('motion', nowOn ? 'on' : 'off')`，
+  `setSwitch(b, nowOn, ...)` 与副标题同用 `nowOn`
+- 只改 `app/src/main/assets/web/js/page-user.js` 一个文件
 
-| 能力 | 入口位置（页顶新增能力指引条写明） |
-|---|---|
-| Projects 上移/下移、取消归档、编辑草稿 | 项目看板 → 点条目 → 菜单 |
-| Projects 字段管理、视图设置 | 项目看板 → ⋯ 项目操作 |
-| 代码搜索命中片段（text-match） | 代码搜索页，结果卡片直接显示 |
-| Codespaces 转发端口 / 改可见性 | Codespaces 页 → 点某个 Codespace → 转发的端口 |
-| Copilot 启动任务（模型 / 自定义代理 / 自动开 PR） | Copilot 页 →「启动任务」页签 |
+### 验证
 
-四个页面顶部统一加一条能力指引，用户不用猜藏在哪层弹层里。
-
-保留：指派 Issue 给 Copilot（官方 `copilot-swe-agent[bot]`）、
-Discussions 全套、Insights、Security、高级设置、PR 完整形态、
-设备锁双通道、归类修正、MIUIX 视觉层等全部不变。
-
-官网没开放接口的 Copilot Chat、真·服务器推送、远程登出会话、
-Wiki/blame/compare、Projects 工作流仍不摆假按钮。
-
-验证：52 项静态断言 + 9 个页面 jsdom 渲染冒烟全过，`node --check` 全过。
+jsdom 连续点击 6 次：`Store.motion` / `data-motion` / `data-on` /
+开关视觉 / 副标题五处始终一致；同面板玻璃胶囊 3 次点击也正常。
+主体与整体算法（下载换道、SHA/guard 校验、静默更新比对、
+版本号裁决、日志清理）一行未动。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

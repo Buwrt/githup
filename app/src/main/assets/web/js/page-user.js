@@ -2139,12 +2139,16 @@ var ed = UI.$('#edit', host);
               return;
             }
             if (k === 'ap-motion') {
-              var off = window.Store.load().motion === 'off';
-              window.Store.set('motion', off ? 'on' : 'off');
+              /* 点一下就翻：原来关 → 现在开。这里必须把「新状态」传给 setSwitch，
+                 传旧状态（!off）会让视觉开关与实际值永远反着、慢一拍 ——
+                 表现为「关了打不开、有时连关都关不掉」。 */
+              var wasOff = window.Store.load().motion === 'off';
+              var nowOn = wasOff;
+              window.Store.set('motion', nowOn ? 'on' : 'off');
               window.App.applyAppearance();
-              setSwitch(b, !off,
+              setSwitch(b, nowOn,
                 window.I18n.t('动效'),
-                !off ? window.I18n.t('开：过渡与回弹都在') : window.I18n.t('关：几乎无过渡'));
+                nowOn ? window.I18n.t('开：过渡与回弹都在') : window.I18n.t('关：几乎无过渡'));
             }
           };
         });
