@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1418255,
-  "sha256": "c79c562ae477d8ce27e2aec6443797c0cbdcf1eaabedadc8d53b41f2c17630b0",
-  "src_sha256": "45e36efe80b0a3ad7fcda25532579df1390b6bd0c58882ff1942b809d8319f13",
-  "notes": "githup v1.2.21（同版本换包）；重做「更多」菜单：17 项按「浏览 / 协作与数据 / 管理 / 外链与分享」四组归类，组可折叠、每项可隐藏，新增「管理入口」面板与设置页「菜单管理」，并按管理员/写入/登录/Discussions 开关前置标注不可用原因；删除无官方接口的 Copilot「能力说明」占位页签；弹层加防叠加保护。真实接口页面保持完整形态。只动 6 个前端文件，主体与整体算法未改。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1419083,
+  "sha256": "1cfb257149c8fc4ce3bcb2fcdd839a93b51779045697816c80e9f4b551344734",
+  "src_sha256": "7ebf8aa3644d7c8ac0ae631bc28fb2620a54328b8dff83bba40cb1226036dac7",
+  "notes": "githup v1.2.21（同版本换包）；修复「高级设置」等页面的页签栏滑不动：原 .seg 为 overflow:hidden + button{flex:1}，9 个页签被压进一屏、右侧「变量与密钥 / 环境 / Actions / 协作者」直接裁掉，没有可滚动内容。现页签数 >=5 时自动加 seg-scroll，按文字宽度排开并允许横向惯性滚动，选中项自动带入视野，补上 .on 选中态；等分小控件视觉不变。只动 2 个前端文件，主体与整体算法未改。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

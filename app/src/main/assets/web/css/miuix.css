@@ -683,3 +683,31 @@ html[data-motion="off"] *::after {
   font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--fg-muted);
   line-height: 1.7; padding: 2px 4px 14px;
 }
+
+
+/* ============================================================
+   15. 多页签横向滚动（只加在 seg-scroll 上，等分小控件不受影响）
+   ============================================================ */
+.seg.seg-scroll {
+  overflow-x: auto; overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none; -ms-overflow-style: none;
+  scroll-behavior: auto;
+  will-change: scroll-position;
+}
+.seg.seg-scroll::-webkit-scrollbar { display: none; }
+/* flex:none 让每个按钮按文字宽度排开，总宽超出容器才有得滚 */
+.seg.seg-scroll button {
+  flex: none; width: auto;
+  padding-left: 14px; padding-right: 14px;
+  min-height: 36px;
+}
+/* bindSeg 用的是 .on 类，基础 CSS 只写了 .active —— 这里补上选中态 */
+.seg.seg-scroll button.on {
+  background: var(--bg); color: var(--accent);
+  font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+}
+html[data-nav="glass"] .seg.seg-scroll button.on {
+  background: var(--bg); color: var(--accent);
+}

@@ -92,18 +92,33 @@ function unb64(s) {
     return fromUtf8(a.filter(function (n) { return !isNaN(n); })); } catch (e) { return ''; }
 }
 function shortDate(s) { return String(s || '').slice(0, 10) || '—'; }
+/* 页签少的控件（主题三档、看板/表格两档）保持 flex:1 等分，视觉不变；
+   页签多到一屏放不下时（高级设置 9 项、讨论分类、机器规格、PR 文件列表），
+   加 seg-scroll 让这一层自己横向滚。原来的 .seg 是 overflow:hidden +
+   button{flex:1}，9 项被硬压进一屏、右边全裁掉，手指再怎么滑都没内容可滑。 */
 function segBar(id, items, cur) {
-  return '<div class="seg" id="' + id + '">' + (items || []).map(function (x) {
+  var list = items || [];
+  return '<div class="seg' + (list.length >= 5 ? ' seg-scroll' : '') + '" id="' + id + '">' + list.map(function (x) {
     return '<button class="seg-btn' + (x.key === cur ? ' on' : '') + '" data-v="' + esc(x.key) + '">' + esc(x.label) + '</button>';
   }).join('') + '</div>';
+}
+/* 把选中项带到视野中间；直接赋值 scrollLeft（instant），不碰 CSS
+   scroll-behavior，避免接口回来重绘时「滚过去又弹回最左」。 */
+function scrollSegActive(s) {
+  if (!s || !s.classList.contains('seg-scroll')) return;
+  var b = s.querySelector('.seg-btn.on'); if (!b) return;
+  var left = b.offsetLeft - (s.clientWidth - b.offsetWidth) / 2;
+  s.scrollLeft = Math.max(0, left);
 }
 function bindSeg(host, id, fn) {
   var s = UI.$('#' + id, host); if (!s) return;
   UI.$$('.seg-btn', s).forEach(function (b) { b.onclick = function () {
     UI.$$('.seg-btn', s).forEach(function (x) { x.classList.remove('on'); });
-    b.classList.add('on'); fn(b.getAttribute('data-v'));
+    b.classList.add('on'); scrollSegActive(s); fn(b.getAttribute('data-v'));
   }; });
+  scrollSegActive(s);
 }
+
 function rows(list, renderOne, emptyText) {
   if (!list || !list.length) return '<div class="card" style="padding:16px;text-align:center"><div class="muted tiny">' + esc(emptyText || '暂无内容') + '</div></div>';
   return '<div class="set-group">' + list.map(renderOne).join('') + '</div>';

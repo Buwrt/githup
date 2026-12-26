@@ -15,36 +15,35 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`c79c562ae477d8ce27e2aec6443797c0cbdcf1eaabedadc8d53b41f2c17630b0`
-- APK 大小：`1418255` B
-- 源码指纹 `src_sha256`：`45e36efe80b0a3ad7fcda25532579df1390b6bd0c58882ff1942b809d8319f13`
+- APK SHA-256：`1cfb257149c8fc4ce3bcb2fcdd839a93b51779045697816c80e9f4b551344734`
+- APK 大小：`1419083` B
+- 源码指纹 `src_sha256`：`7ebf8aa3644d7c8ac0ae631bc28fb2620a54328b8dff83bba40cb1226036dac7`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**「更多」菜单分类与管理**
+**修复「高级设置」页签栏滑不动**
 
-### 为什么之前「好多用不了」
+### 根因
 
-不是没有接口：菜单里的入口绝大多数对应真实 GitHub REST / GraphQL 接口。
-用不了主要是三类前提没满足：令牌权限不够（管理员/写入/Projects 范围）、
-仓库没开对应功能（Discussions / 告警 / Pages）、或需要 Copilot / Codespaces 订阅。
-旧版把这些项平铺在一起，点进去才撞 403/404，看起来就像功能是假的。
+不是 touch 事件被吞：`.seg` 基础样式是 `overflow:hidden` +
+`button{flex:1;white-space:nowrap}`。9 个页签均分一屏宽度，
+超出的部分被直接裁掉，容器里根本没有可滚动的内容 —— 所以怎么滑都不动。
+截图里「变量与」被切断正是这一刀。
 
 ### 改法
 
-- 17 项分四组：浏览 / 协作与数据 / 管理 / 外链与分享；组可折叠
-- 每项可隐藏，新增「管理入口」面板与「我的 → 设置 → 菜单管理」，可恢复默认
-- 按 `permissions.admin` / `push` / 登录态 / `has_discussions` 前置判定，
-  缺权限的项标出中文原因，点了给提示，不再进页面后才报错
-- **删除无官方接口的占位**：Copilot「能力说明」页签与死分支整段删掉；
-  Copilot Chat、真推送、远程登出、Wiki/blame/compare 等一律不摆假按钮
-- 弹层加防叠加保护；`UI.groupMenu` / `UI.menuManage` 为纯界面层，不碰业务
+- `segBar()` 在页签数 >= 5 时自动加 `seg-scroll` 类
+- `.seg.seg-scroll` 横向滚动 + 惯性 + `overscroll-behavior-x:contain`，
+  滚动条隐藏；按钮改 `flex:none; width:auto` 按文字宽排开
+- `scrollSegActive()` 直接赋值 `scrollLeft` 把选中项带到视野中间（instant，
+  不依赖 CSS smooth，避免接口重绘时「滚过去又弹回最左」）
+- 补 `.on` 选中态高亮；等分小控件（三档主题等）完全不变
 
 ### 验证
 
-jsdom 17 项交互断言（分组/折叠/隐藏/不可用提示/管理/恢复默认/防叠加）全过，
-权限判定 8 项断言全过，6 个前端文件 `node --check` 全过。
+jsdom 10 项断言（9 项齐全 / 末项可达 / 点击滚动 / 等分控件不变）全过，
+2 个前端文件 `node --check` 与 CSS 花括号平衡全过。
 主体与整体算法（下载换道、SHA/guard 校验、静默更新比对、版本号裁决、
 日志清理）一行未动。
 
