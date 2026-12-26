@@ -1092,7 +1092,10 @@ html[data-theme="dark"] .row-act:active { color: var(--accent); }
   opacity: 1;
   background: var(--accent-subtle);
 }
-.icon-btn:active, .tab:active, .row-act:active {
+/* 修复：.tab:active 不铺底 —— 底栏 .tab 是等分矩形格、本身没有圆角，
+   #tabbar 也不裁切；给它铺淡底会在圆形 .tab-ind 两侧露出方形色块。
+   底栏按压反馈保留 app.css 原有的图标 scale(.86) / 文字 scale(.94)。 */
+.icon-btn:active, .row-act:active {
   background: var(--accent-subtle);
   color: var(--accent);
 }
