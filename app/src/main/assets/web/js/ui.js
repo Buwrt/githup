@@ -266,9 +266,23 @@
       * 隐藏状态存 Store.menuPrefs，折叠状态存 Store.menuCollapse，
       * 都是纯界面偏好，不碰路由与业务。
       * ============================================================ */
+     /* 出厂默认：需要额外权限 / 订阅 / 仓库功能开启的 5 项默认收起，
+        其余 12 项默认显示。用户自己调过的项覆盖默认值。
+        这样新装、清数据、点「恢复默认」都回到同一套状态，
+        不会一上来就摆一排点进去必然 403/404 的入口。 */
+     DEFAULT_MENU_PREFS: {
+       discussions: false, insights: false, security: false,
+       projects: false, advanced: false
+     },
      menuPrefs: function () {
-       try { var v = window.Store.get('menuPrefs'); return (v && typeof v === 'object') ? v : {}; }
-       catch (e) { return {}; }
+       var out = {}, D = UI.DEFAULT_MENU_PREFS, k;
+       for (k in D) if (Object.prototype.hasOwnProperty.call(D, k)) out[k] = D[k];
+       try {
+         var v = window.Store.get('menuPrefs');
+         if (v && typeof v === 'object') for (k in v)
+           if (Object.prototype.hasOwnProperty.call(v, k)) out[k] = v[k];
+       } catch (e) {}
+       return out;
      },
      menuCollapse: function () {
        try { var v = window.Store.get('menuCollapse'); return (v && typeof v === 'object') ? v : {}; }
@@ -349,7 +363,8 @@
        return new Promise(function (resolve) {
          var prefs = UI.menuPrefs(), changed = false;
          function on(it) { var v = prefs[it.key]; return !(v === false || v === 0 || v === '0'); }
-         var html = '<div class="mg-manage-note">' + U.esc(window.I18n.t('关掉的入口不会消失，只是从「更多」菜单里收起来；随时可以再打开。')) + '</div>' +
+             var html = '<div class="mg-manage-note">' + U.esc(window.I18n.t('关掉的入口不会消失，只是从「更多」菜单里收起来；随时可以再打开。')) +
+        U.esc(window.I18n.t('默认收起了 5 个需要额外权限的入口，在下面打开即可。')) + '</div>' +
            (groups || []).map(function (g) {
              return '<div class="ap-group"><div class="ap-title">' + U.esc(g.label) + '</div><div class="set-group">' +
                (g.items || []).filter(function (it) { return !it.sep; }).map(function (it) {
@@ -359,7 +374,7 @@
                    '<span class="switch' + (on(it) ? ' on' : '') + '"><span class="knob"></span></span></button>';
                }).join('') + '</div></div>';
            }).join('') +
-           '<button class="btn block" id="mg-reset">' + U.esc(window.I18n.t('恢复默认（全部显示）')) + '</button>';
+           '<button class="btn block" id="mg-reset">' + U.esc(window.I18n.t('恢复默认')) + '</button>';
          var root = document.getElementById('sheet-root');
          UI.sheet({
            title: title || window.I18n.t('管理入口'), body: html,
