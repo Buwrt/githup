@@ -1014,3 +1014,124 @@ html[data-theme="dark"] .boost-card { background: var(--mx-raise); }
 html[data-motion="off"] *,
 html[data-motion="off"] *::before,
 html[data-motion="off"] *::after { scroll-behavior: auto !important; }
+
+
+/* ============================================================
+   18. 成品感收尾：间距节奏 / 排印 / 内容区 / 反馈收敛
+   ------------------------------------------------------------
+   第 16、17 节把令牌、控件、边角页都拉齐了；这一节不再加新视觉元素，
+   只把「看着还差一口气」的节奏统一掉：
+     · 分组标题、卡片之间、列表末尾、提示贴卡的留白按同一栅格；
+     · 正文 / 注释 / tiny 的行高字距对齐，大标题与标题的上下节奏一致；
+     · 深色下 chip / label 与滚动条柔和化，状态色不刺眼；
+     · 零散的 opacity 按压反馈收成一条淡底反馈；
+     · Markdown 表格、引用、任务列表、diff、评论气泡的收尾；
+     · 骨架微光更柔、动效只留四类。
+
+   硬约束（与 16/17 完全一致）：
+     · 只调 颜色 / 圆角 / 间距节奏 / 字重字距 / 行高 / 阴影 / 过渡 /
+       透明度 / 动画时长；不写 display / position / flex / width / height /
+       min-* / max-* / inset / overflow 等布局属性；
+     · 不新增 backdrop-filter、不新增渐变；深色仍用描边 + 抬升底色；
+     · 不新增文件、入口、词条、类名、路由，不改主体与整体算法；
+     · 规则 +45 上下，全站仍控制在 1000 条以内，不加 GPU 活。
+   ============================================================ */
+
+/* ---------- 18.1 间距节奏：按 4 / 8 / 12 / 16 / 24 栅格 ---------- */
+.section-title { padding: 12px 20px 6px; letter-spacing: .2px; }
+.set-group-title { padding: 16px 20px 8px; letter-spacing: .2px; }
+.set-note, .mg-manage-note { padding: 8px 20px 14px; }
+.card, .set-group, .list { margin-bottom: 12px; }
+.set-group + .set-group, .card + .card, .list + .list { margin-top: 4px; }
+.list-end { padding: 14px 12px 20px; }
+.empty { padding: 24px 16px; }
+.empty .t { margin-bottom: 8px; }
+.empty .d { line-height: 1.6; }
+.ap-group { margin: 0 0 16px; }
+.ap-title { padding: 0 4px 8px; }
+.mg-group { margin: 0 0 8px; }
+#sheet-root .sheet-head { padding-bottom: 12px; }
+.toast { letter-spacing: .1px; }
+
+/* ---------- 18.2 排印：行高字距与标题呼吸 ---------- */
+body { line-height: 1.55; }
+.row-title, .set-row .k { line-height: 1.45; }
+.set-note, .fnote, .ap-title, .mg-head, .set-group-title,
+.field .hint, .fp-hint, .boost-body, .boost-tip, .diff-stat,
+.list-end, .openlink .ol-sub { line-height: 1.6; }
+.md p, .md li, .comment .bubble-body { line-height: 1.65; }
+.md h1, .md h2, .md h3, .md h4 { line-height: 1.35; }
+.md h1, .md h2 { margin: 20px 0 12px; }
+.md h3, .md h4 { margin: 16px 0 8px; }
+.appbar-title, .detail-title, .login-title, .profile-name { letter-spacing: -.3px; }
+.fnote, .boost-tip, .clone-tip, .fp-algo, .fp-hint,
+.list-end, .mg-cnt, .set-note { font-size: calc(12px * var(--ui-scale, 1)); }
+.state, .badge, .tabs .cnt, .mg-cnt { letter-spacing: .1px; }
+
+/* ---------- 18.3 深色：chip / label / 滚动条柔和化 ---------- */
+html[data-theme="dark"] .chip.active {
+  background: var(--accent-subtle);
+  border-color: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+html[data-theme="dark"] .label {
+  background: var(--neutral-subtle);
+  color: var(--fg-muted);
+}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(235, 235, 245, .18); }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: rgba(235, 235, 245, .34); }
+html[data-theme="dark"] .sheet-mask { background: rgba(0, 0, 0, .62); }
+html[data-theme="dark"] .toast { border: 1px solid var(--mx-line); }
+/* 深色下 .row-act 在基础样式里是硬编码浅灰，留着会冒出一块白方块 */
+html[data-theme="dark"] .row-act { background: var(--btn-bg); color: var(--fg-muted); }
+html[data-theme="dark"] .row-act:active { color: var(--accent); }
+
+/* ---------- 18.4 按压反馈收敛：零散 opacity 换成统一淡底 ---------- */
+.ref-note:active, .openlink .ol-go:active, .boost-x:active {
+  opacity: 1;
+  background: var(--accent-subtle);
+}
+.icon-btn:active, .tab:active, .row-act:active {
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+.tab:active .tab-label { color: var(--accent); }
+.chip:active, .label:active, .state:active { opacity: .8; }
+
+/* ---------- 18.5 内容区收尾：Markdown / 代码 / diff / 评论 ---------- */
+.md blockquote { border-left-width: 3px; border-radius: 0 var(--mx-r3) var(--mx-r3) 0; background: var(--canvas-inset); }
+.md table { border-radius: var(--mx-r2); }
+.md th, .md td { line-height: 1.55; }
+.md th { letter-spacing: .2px; }
+.md .task-list-item { line-height: 1.6; }
+.md code { letter-spacing: 0; }
+.md pre, .code-wrap, .code-view, .editor { border-radius: var(--mx-r2); }
+.code-tools, .code-meta, .diff-file-head { border-bottom-color: var(--border-muted); }
+.diff-body .add, .diff-body .del { border-radius: 3px; }
+html[data-theme="dark"] .diff-body .add { filter: saturate(.85); }
+html[data-theme="dark"] .diff-body .del { filter: saturate(.85); }
+.comment .bubble { border-radius: var(--mx-r2); }
+.comment .bubble-head { letter-spacing: .1px; }
+.comment .bubble-body { line-height: 1.65; }
+
+/* ---------- 18.6 顶栏 / 底栏 / FAB：阴影与光晕收敛 ---------- */
+#appbar { border-bottom: 1px solid var(--border-muted); }
+html[data-theme="dark"] #appbar { border-bottom-color: var(--mx-line); }
+#tabbar { border-top: 1px solid var(--border-muted); }
+html[data-theme="dark"] #tabbar { border-top-color: var(--mx-line); }
+.fab, .btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 6px 18px var(--acc-sub); }
+.tab-ind { transition-duration: .3s; }
+
+/* ---------- 18.7 骨架 / 动效：更柔，且只留四类 ---------- */
+.skel, .skel-row { animation-duration: 1.8s; animation-timing-function: ease-in-out; }
+.spinner { animation-duration: .8s; }
+.card, .set-group, .list, .btn, .chip, .seg, .state, .toast, .sheet,
+.icon-btn, .tab, .row-act, .opt, .sel-btn, .fp-copy {
+  transition: transform .2s var(--mx-ease), background .2s var(--mx-ease),
+              box-shadow .2s var(--mx-ease), border-color .2s var(--mx-ease),
+              color .2s var(--mx-ease), opacity .2s var(--mx-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel, .skel-row, .spinner { animation: none; }
+}
