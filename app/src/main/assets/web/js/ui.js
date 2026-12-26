@@ -167,6 +167,8 @@
       // dismissible:false —— 用于「强制更新」这类必须做出选择的弹层：
       // 不渲染关闭按钮，点遮罩与 Esc 都无效，只能点下面的按钮。
       var lock = opt.dismissible === false;
+       /* 防叠加：上一个弹层没关干净时先清掉，避免两份内容叠在同一层里。 */
+       if (root.classList.contains('show')) { root.classList.remove('show'); root.innerHTML = ''; }
       var html = '<div class="sheet-mask"' + (lock ? '' : ' data-close="1"') + '></div>' +
         '<div class="sheet' + full + '" role="dialog">' +
         (opt.title !== undefined ? '<div class="sheet-head">' + (opt.icon ? '<span>' + window.icon(opt.icon, 20) + '</span>' : '') +
@@ -256,6 +258,129 @@
         });
       });
     },
+
+     /* ============================================================
+      * 分组菜单 / 菜单管理
+      * ------------------------------------------------------------
+      * 菜单不再是一长条平铺：按组渲染、组能折叠、每项能隐藏。
+      * 隐藏状态存 Store.menuPrefs，折叠状态存 Store.menuCollapse，
+      * 都是纯界面偏好，不碰路由与业务。
+      * ============================================================ */
+     menuPrefs: function () {
+       try { var v = window.Store.get('menuPrefs'); return (v && typeof v === 'object') ? v : {}; }
+       catch (e) { return {}; }
+     },
+     menuCollapse: function () {
+       try { var v = window.Store.get('menuCollapse'); return (v && typeof v === 'object') ? v : {}; }
+       catch (e) { return {}; }
+     },
+     groupItems: function (groups) {
+       var prefs = UI.menuPrefs(), out = [];
+       (groups || []).forEach(function (g) {
+         (g.items || []).forEach(function (it) {
+           if (it.sep) return;
+           if (prefs[it.key] === false || prefs[it.key] === 0 || prefs[it.key] === '0') return;
+           out.push(it);
+         });
+       });
+       return out;
+     },
+     /** 分组菜单：resolve(key)；选到「管理入口」resolve('__manage') */
+     groupMenu: function (title, groups, opts) {
+       opts = opts || {};
+       return new Promise(function (resolve) {
+         var decided = false, flat = [], prefs = UI.menuPrefs(), col = UI.menuCollapse();
+         function optHtml(it, idx) {
+           var off = !!it.disabled;
+           return '<button class="opt mg-opt' + (off ? ' mg-off' : '') + '" data-i="' + idx + '"' +
+             (off ? ' data-off="1"' : '') + '>' +
+             (it.icon ? '<span class="opt-ico">' + window.icon(it.icon, 18) + '</span>' : '') +
+             '<span class="mg-lbl">' + U.esc(it.label) +
+             (it.reason ? '<span class="mg-why">' + U.esc(it.reason) + '</span>' : '') + '</span>' +
+             '</button>';
+         }
+         var html = (groups || []).map(function (g) {
+           var its = (g.items || []).filter(function (it) {
+             return !it.sep && !(prefs[it.key] === false || prefs[it.key] === 0 || prefs[it.key] === '0');
+           });
+           if (!its.length) return '';
+           var body = its.map(function (it) { flat.push(it); return optHtml(it, flat.length - 1); }).join('');
+           var c = !!col[g.key];
+           return '<div class="mg-group" data-g="' + U.esc(g.key) + '">' +
+             '<button class="mg-head" data-toggle="' + U.esc(g.key) + '">' +
+             '<span>' + U.esc(g.label) + '</span><span class="mg-cnt">' + its.length + '</span>' +
+             window.icon(c ? 'chevron-right' : 'chevron-down', 14) + '</button>' +
+             '<div class="mg-body"' + (c ? ' hidden' : '') + '>' + body + '</div></div>';
+         }).join('');
+         html += '<div class="sep-line"></div>' +
+           '<button class="opt mg-manage" data-m="1"><span class="opt-ico">' + window.icon('gear', 18) +
+           '</span><span>' + U.esc(window.I18n.t('管理入口')) + '</span></button>';
+         var root = document.getElementById('sheet-root');
+         UI.sheet({
+           title: title, body: html,
+           onMount: function (b, close) {
+             UI.$$('.mg-head', root).forEach(function (h) {
+               h.onclick = function () {
+                 var gk = h.getAttribute('data-toggle');
+                 var body = h.parentNode.querySelector('.mg-body');
+                 var now = !body.hidden;
+                 body.hidden = now;
+                 h.lastElementChild.outerHTML = window.icon(now ? 'chevron-right' : 'chevron-down', 14);
+                 var c = UI.menuCollapse(); c[gk] = now ? 1 : 0;
+                 window.Store.set('menuCollapse', c);
+               };
+             });
+             UI.$$('.mg-opt', root).forEach(function (btn) {
+               btn.onclick = function () {
+                 var it = flat[+btn.getAttribute('data-i')];
+                 if (it && it.disabled) { if (it.reason) UI.toast(it.reason); return; }
+                 decided = true; close(); resolve(it.key);
+               };
+             });
+             var mg = UI.$('.mg-manage', root);
+             if (mg) mg.onclick = function () { decided = true; close(); resolve('__manage'); };
+           },
+           onClose: function () { if (!decided) { decided = true; resolve(null); } }
+         });
+       });
+     },
+     /** 管理面板：逐项开关 + 恢复默认。返回 Promise<boolean> 表示是否改动过 */
+     menuManage: function (groups, title) {
+       return new Promise(function (resolve) {
+         var prefs = UI.menuPrefs(), changed = false;
+         function on(it) { var v = prefs[it.key]; return !(v === false || v === 0 || v === '0'); }
+         var html = '<div class="mg-manage-note">' + U.esc(window.I18n.t('关掉的入口不会消失，只是从「更多」菜单里收起来；随时可以再打开。')) + '</div>' +
+           (groups || []).map(function (g) {
+             return '<div class="ap-group"><div class="ap-title">' + U.esc(g.label) + '</div><div class="set-group">' +
+               (g.items || []).filter(function (it) { return !it.sep; }).map(function (it) {
+                 return '<button class="set-row" data-k="' + U.esc(it.key) + '" data-on="' + (on(it) ? '1' : '0') + '">' +
+                   '<span class="k">' + U.esc(it.label) +
+                   (it.needText ? '<span class="set-sub">' + U.esc(it.needText) + '</span>' : '') + '</span>' +
+                   '<span class="switch' + (on(it) ? ' on' : '') + '"><span class="knob"></span></span></button>';
+               }).join('') + '</div></div>';
+           }).join('') +
+           '<button class="btn block" id="mg-reset">' + U.esc(window.I18n.t('恢复默认（全部显示）')) + '</button>';
+         var root = document.getElementById('sheet-root');
+         UI.sheet({
+           title: title || window.I18n.t('管理入口'), body: html,
+           onMount: function (b, close) {
+             UI.$$('.set-row[data-k]', root).forEach(function (row) {
+               row.onclick = function () {
+                 var k = row.getAttribute('data-k'), now = row.getAttribute('data-on') !== '1';
+                 row.setAttribute('data-on', now ? '1' : '0');
+                 var sw = row.querySelector('.switch'); if (sw) sw.classList.toggle('on', now);
+                 prefs[k] = now; window.Store.set('menuPrefs', prefs); changed = true;
+               };
+             });
+             UI.$('#mg-reset', root).onclick = function () {
+               window.Store.set('menuPrefs', {}); changed = true; close();
+               UI.toast(window.I18n.t('已恢复默认'));
+             };
+           },
+           onClose: function () { resolve(changed); }
+         });
+       });
+     },
 
     /** 单选设置。第 5 个参数 onLong（可选）：某条被长按时的回调。
      *  长按不关弹层 —— 「点是选它，长按是去别处办事」的场景里，

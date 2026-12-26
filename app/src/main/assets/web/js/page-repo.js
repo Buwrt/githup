@@ -799,35 +799,77 @@
     });
   }
 
-  function moreMenu(repo) {
-    UI.menu(window.I18n.t('更多'), [
-      { icon: 'git-commit', label: window.I18n.t("提交记录"), key: 'commits' },
+  /* 「更多」菜单的分类定义：每项带 need（权限/功能前提）和 needText（中文说明）。
+     没有官方接口的功能不在这里 —— 非法的入口压根不摆。 */
+  var MORE_GROUPS = [
+    { key: 'browse', label: window.I18n.t('浏览'), items: [
+      { icon: 'git-commit', label: window.I18n.t('提交记录'), key: 'commits' },
       { icon: 'people', label: window.I18n.t('贡献者'), key: 'contributors' },
       { icon: 'git-branch', label: window.I18n.t('分支'), key: 'branches' },
       { icon: 'tag', label: window.I18n.t('标签'), key: 'tags' },
       { icon: 'milestone', label: window.I18n.t('里程碑'), key: 'milestones' },
       { icon: 'people', label: window.I18n.t('协作者'), key: 'collaborators' },
-      { icon: 'star', label: window.I18n.t('加入列表'), key: 'starlists' },
-      { icon: 'comment-discussion', label: window.I18n.t('讨论'), key: 'discussions' },
-      { icon: 'graph', label: window.I18n.t('仓库数据'), key: 'insights' },
-      { icon: 'shield', label: window.I18n.t('安全告警'), key: 'security' },
-      { icon: 'project', label: window.I18n.t('项目看板'), key: 'projects' },
-      { icon: 'search', label: window.I18n.t('代码搜索'), key: 'codesearch' },
-      /* 账号级的 Copilot / 通知推送 / 安全与会话 / Codespaces 不挂这里：
-         它们跟着登录账号走，不属于某个仓库，入口已挪到「我的 → 设置」。 */
-      { icon: 'gear', label: window.I18n.t('高级设置'), key: 'advanced' },
-      { icon: 'gear', label: window.I18n.t("仓库设置"), key: 'settings' },
-      '-',
+      { icon: 'star', label: window.I18n.t('加入列表'), key: 'starlists' }
+    ] },
+    { key: 'data', label: window.I18n.t('协作与数据'), items: [
+      { icon: 'comment-discussion', label: window.I18n.t('讨论'), key: 'discussions', need: 'discussions',
+        needText: window.I18n.t('需仓库开启 Discussions') },
+      { icon: 'graph', label: window.I18n.t('仓库数据'), key: 'insights', need: 'push',
+        needText: window.I18n.t('流量数据需 push 权限') },
+      { icon: 'shield', label: window.I18n.t('安全告警'), key: 'security', need: 'admin',
+        needText: window.I18n.t('需管理员权限与已开启的告警') },
+      { icon: 'project', label: window.I18n.t('项目看板'), key: 'projects', need: 'login',
+        needText: window.I18n.t('需登录且令牌有 Projects 权限') },
+      { icon: 'search', label: window.I18n.t('代码搜索'), key: 'codesearch', need: 'login',
+        needText: window.I18n.t('GitHub 代码搜索需登录') }
+    ] },
+    { key: 'manage', label: window.I18n.t('管理'), items: [
+      { icon: 'gear', label: window.I18n.t('高级设置'), key: 'advanced', need: 'admin',
+        needText: window.I18n.t('需仓库管理员权限') },
+      { icon: 'gear', label: window.I18n.t('仓库设置'), key: 'settings', need: 'admin',
+        needText: window.I18n.t('需仓库管理员权限') }
+    ] },
+    { key: 'share', label: window.I18n.t('外链与分享'), items: [
       { icon: 'link-external', label: window.I18n.t('在浏览器打开'), key: 'web' },
-      { icon: 'share-android', label: window.I18n.t("分享仓库"), key: 'share' },
-      { icon: 'copy', label: window.I18n.t("复制克隆地址"), key: 'clone' }
-    ]).then(function (k) {
+      { icon: 'share-android', label: window.I18n.t('分享仓库'), key: 'share' },
+      { icon: 'copy', label: window.I18n.t('复制克隆地址'), key: 'clone' }
+    ] }
+  ];
+
+  /** 按当前仓库和登录态，给每一项标「能不能用」和中文原因 */
+  function moreAvail(repo) {
+    var p = (repo && repo.permissions) || {};
+    var login = !!(window.Session && window.Session.isLogin);
+    var admin = !!p.admin, push = !!(p.push || p.admin);
+    var disc = repo ? repo.has_discussions !== false : true;
+    return MORE_GROUPS.map(function (g) {
+      return { key: g.key, label: g.label, items: (g.items || []).map(function (it) {
+        var o = Object.assign({}, it), ok = true, why = '';
+        if (it.need === 'admin' && !admin) { ok = false; why = window.I18n.t('需要仓库管理员权限'); }
+        if (it.need === 'push' && !push) { ok = false; why = window.I18n.t('需要仓库写入权限'); }
+        if (it.need === 'login' && !login) { ok = false; why = window.I18n.t('需要先登录'); }
+        if (it.need === 'discussions' && !disc) { ok = false; why = window.I18n.t('这个仓库没开 Discussions'); }
+        o.disabled = !ok;
+        o.reason = ok ? '' : why;
+        return o;
+      }) };
+    });
+  }
+
+  function openMoreManage() {
+    UI.menuManage(moreAvail({ permissions: { admin: true, push: true } }), window.I18n.t('管理入口'));
+  }
+  window.MoreMenu = { groups: MORE_GROUPS, manage: openMoreManage };
+
+  function moreMenu(repo) {
+    return UI.groupMenu(window.I18n.t('更多'), moreAvail(repo)).then(function (k) {
+      if (k === '__manage') return openMoreManage();
       if (!k) return;
       if (k === 'web') return window.NativeBridge && NativeBridge.openExternal ? NativeBridge.openExternal(repo.html_url) : window.open(repo.html_url, '_blank');
       if (k === 'share') return window.NativeBridge && NativeBridge.share ? NativeBridge.share(repo.html_url, repo.full_name) : UI.copy(repo.html_url, window.I18n.t('链接已复制'));
       if (k === 'clone') return UI.copy(repo.clone_url, window.I18n.t('克隆地址已复制'));
-      if (k === 'starlists') return window.StarLists ? window.StarLists.picker(repo) : UI.toast(window.I18n.t("列表功能加载失败"));
-      state.navTo = k;   // 从「更多」里选的也是主动导航，同理滚进视野
+      if (k === 'starlists') return window.StarLists ? window.StarLists.picker(repo) : UI.toast(window.I18n.t('列表功能加载失败'));
+      state.navTo = k;
       window.Router.go('/' + repo.full_name + '/' + k);
     });
   }

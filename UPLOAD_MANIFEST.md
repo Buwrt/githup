@@ -15,35 +15,38 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`3e8ae947a79fbe48c297198dd2d097ab2caa27aade6cd6074ffc78a520da9e7f`
-- APK 大小：`1415431` B
-- 源码指纹 `src_sha256`：`31a0aa51fc9a85c85c9c275b81fbf683bdf64cc28b8b6a242cb3521b480f5af5`
+- APK SHA-256：`c79c562ae477d8ce27e2aec6443797c0cbdcf1eaabedadc8d53b41f2c17630b0`
+- APK 大小：`1418255` B
+- 源码指纹 `src_sha256`：`45e36efe80b0a3ad7fcda25532579df1390b6bd0c58882ff1942b809d8319f13`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**修复「设置 → 外观 → 动效」开关**
+**「更多」菜单分类与管理**
 
-### 根因
+### 为什么之前「好多用不了」
 
-`appearanceSheet()` 里 `ap-motion` 分支：先 `Store.set` 把值翻转，
-却把点击前的旧状态 `!off` 传给 `setSwitch` 和副标题三元。
-于是实际状态与视觉开关永远相反、慢一拍 —— 用户看到的就是
-「关掉后打不开、有时连关都关不掉」。玻璃胶囊那枚传的是新状态，本来就对。
+不是没有接口：菜单里的入口绝大多数对应真实 GitHub REST / GraphQL 接口。
+用不了主要是三类前提没满足：令牌权限不够（管理员/写入/Projects 范围）、
+仓库没开对应功能（Discussions / 告警 / Pages）、或需要 Copilot / Codespaces 订阅。
+旧版把这些项平铺在一起，点进去才撞 403/404，看起来就像功能是假的。
 
 ### 改法
 
-- 用 `wasOff` 记点击前是否关，`nowOn = wasOff` 即本次翻转后的新状态
-- `Store.set('motion', nowOn ? 'on' : 'off')`，
-  `setSwitch(b, nowOn, ...)` 与副标题同用 `nowOn`
-- 只改 `app/src/main/assets/web/js/page-user.js` 一个文件
+- 17 项分四组：浏览 / 协作与数据 / 管理 / 外链与分享；组可折叠
+- 每项可隐藏，新增「管理入口」面板与「我的 → 设置 → 菜单管理」，可恢复默认
+- 按 `permissions.admin` / `push` / 登录态 / `has_discussions` 前置判定，
+  缺权限的项标出中文原因，点了给提示，不再进页面后才报错
+- **删除无官方接口的占位**：Copilot「能力说明」页签与死分支整段删掉；
+  Copilot Chat、真推送、远程登出、Wiki/blame/compare 等一律不摆假按钮
+- 弹层加防叠加保护；`UI.groupMenu` / `UI.menuManage` 为纯界面层，不碰业务
 
 ### 验证
 
-jsdom 连续点击 6 次：`Store.motion` / `data-motion` / `data-on` /
-开关视觉 / 副标题五处始终一致；同面板玻璃胶囊 3 次点击也正常。
-主体与整体算法（下载换道、SHA/guard 校验、静默更新比对、
-版本号裁决、日志清理）一行未动。
+jsdom 17 项交互断言（分组/折叠/隐藏/不可用提示/管理/恢复默认/防叠加）全过，
+权限判定 8 项断言全过，6 个前端文件 `node --check` 全过。
+主体与整体算法（下载换道、SHA/guard 校验、静默更新比对、版本号裁决、
+日志清理）一行未动。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

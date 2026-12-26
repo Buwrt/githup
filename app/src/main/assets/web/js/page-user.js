@@ -1554,6 +1554,7 @@ var ed = UI.$('#edit', host);
         /* 账号级功能：跟着登录账号走，不属于任何一个仓库。
            之前误挂在仓库「更多」菜单里，现在统一收到「我的 → 设置」。 */
         '<div class="set-group-title">' + window.I18n.t('账号与设备') + '</div>' +
+         setItem('three-bars', window.I18n.t('菜单管理'), '', 'menumanage') +
         '<div class="set-group">' +
         setItem('hubot', 'Copilot', '', 'copilot') +
         setItem('shield-check', window.I18n.t('安全与会话'), '', 'sessions') +
@@ -1632,6 +1633,10 @@ var ed = UI.$('#edit', host);
           if (k === 'totp') return window.Router.go('/totp');
           /* 账号级页面走顶层路由，不带 owner/repo */
           if (k === 'copilot' || k === 'sessions' || k === 'codespaces') return window.Router.go('/' + k);
+           if (k === 'menumanage') {
+             if (window.MoreMenu && window.MoreMenu.manage) return window.MoreMenu.manage();
+             return UI.toast(window.I18n.t('当前版本不支持'));
+           }
           if (k === 'cache') {
             window.API.clearCache(); window.App.clearPageCache();
             try { if (window.NativeBridge && NativeBridge.clearCache) NativeBridge.clearCache(); } catch (e) {

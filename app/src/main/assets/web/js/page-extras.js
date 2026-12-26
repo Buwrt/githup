@@ -1552,18 +1552,11 @@ function confirmThen(title, msg, btn, danger, fn) {
       var F = full(ctx), TASKS = '/agents/repos/' + F + '/tasks';  /* 仅供「启动任务」POST，不做列表/详情 */
       host.innerHTML = head('Copilot', F + ' · ' + t('指派 Issue / 启动任务')) +
         capBar(t('本页可做：指派 Issue 给 Copilot、用提示词启动云代理任务（自动开 PR）；点上方页签切换。')) +
-        segBar('cp-seg', [{ key: 'assign', label: t('指派 Issue') }, { key: 'start', label: t('启动任务') }, { key: 'about', label: t('能力说明') }], 'assign') +
+        segBar('cp-seg', [{ key: 'assign', label: t('指派 Issue') }, { key: 'start', label: t('启动任务') }], 'assign') +
         '<div id="cp-box" style="margin-top:12px"></div>';
       var box = UI.$('#cp-box', host), cur = 'assign', repoId = '';
       function load() {
         box.innerHTML = '<div class="muted tiny">' + esc(t('加载中…')) + '</div>';
-        if (cur === 'about') {
-          box.innerHTML = '<div class="card" style="padding:14px"><b>' + esc(t('已做的能力')) + '</b>' +
-            '<div class="tiny muted" style="line-height:1.8;margin-top:8px">' +
-            esc(t('探测仓库是否启用 Copilot 云代理；把 Issue 指派给 Copilot（可指定目标仓库 / 基分支 / 附加说明 / 模型 / 自定义代理）；直接用提示词启动云代理任务并可选自动开 PR。走 GitHub 公开预览 API，需要付费 Copilot 订阅与仓库权限。任务列表 / 详情原本用的端点不存在，按口径已整个取消。')) + '</div></div>' +
-            adWeb(box, t('在浏览器打开 Agents'), repoWeb(ctx, '/agents'));
-          bindAdWeb(box); return Promise.resolve();
-        }
         return gql(CP_SUGGEST, { o: ctx.owner, r: ctx.repo }).then(function (d) {
           var rp = d.repository || {}, as = (rp.suggestedActors && rp.suggestedActors.nodes) || [];
           repoId = rp.id || '';
@@ -1615,9 +1608,7 @@ function confirmThen(title, msg, btn, danger, fn) {
               window.API.post(TASKS, body).then(function () { UI.loading(false); ok('任务已启动'); load(); })
                 .catch(function (e) { UI.loading(false); bad(e, '启动失败（检查订阅 / Agent tasks 权限）'); });
             };
-          } else if (cur === 'about') {
-            return Promise.resolve();
-          }
+        }
         }).catch(function (e) { fail(box, e, t('Copilot 探测失败')); });
       }
       bindSeg(host, 'cp-seg', function (v) { cur = v; load(); });

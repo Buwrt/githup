@@ -2340,7 +2340,27 @@
     "项目看板": "Projects",
     "高级设置": "Advanced settings",
     "（多半是没有管理员权限）": " (most likely missing admin access)",
-    "译": "Translated"
+    "译": "Translated",
+    "管理入口": "Manage entries",
+    "浏览": "Browse",
+    "协作与数据": "Collaboration & data",
+    "管理": "Manage",
+    "外链与分享": "Links & sharing",
+    "需仓库开启 Discussions": "Requires Discussions enabled",
+    "流量数据需 push 权限": "Traffic data needs push access",
+    "需管理员权限与已开启的告警": "Needs admin access and enabled alerts",
+    "需登录且令牌有 Projects 权限": "Needs sign-in and Projects token scope",
+    "GitHub 代码搜索需登录": "Code search requires sign-in",
+    "需仓库管理员权限": "Needs repo admin access",
+    "需要仓库管理员权限": "Needs repo admin access",
+    "需要仓库写入权限": "Needs write access",
+    "需要先登录": "Sign in first",
+    "这个仓库没开 Discussions": "Discussions is disabled for this repo",
+    "关掉的入口不会消失，只是从「更多」菜单里收起来；随时可以再打开。": "Hidden entries stay available; they just leave the More menu. Re-enable anytime.",
+    "恢复默认（全部显示）": "Restore defaults (show all)",
+    "已恢复默认": "Defaults restored",
+    "菜单管理": "Menu management",
+    "当前版本不支持": "Not supported in this version",
   };
   window.I18N_STRINGS = S;
 })();

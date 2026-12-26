@@ -659,3 +659,27 @@ html[data-motion="off"] *::after {
 /* 面板里的分组卡片贴弹层自己的边距，不套设置页那套 12px 外缩 */
 #sheet-root .ap-group .set-group { margin-left: 0; margin-right: 0; }
 .ap-group .seg { margin: 0 2px; }
+
+
+/* ============================================================
+   14. 分组菜单 / 菜单管理（只做分类与排版，不改任何业务）
+   ============================================================ */
+.mg-group { margin: 0 0 10px; }
+.mg-head {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 9px 4px 7px; background: transparent; border: 0;
+  color: var(--fg-muted); font-size: calc(12.5px * var(--ui-scale, 1));
+  font-weight: 600; text-align: left; cursor: pointer;
+}
+.mg-head > span:first-child { flex: 1; }
+.mg-head > svg { flex: none; opacity: .7; }
+.mg-cnt { flex: none; font-size: calc(11.5px * var(--ui-scale, 1)); font-weight: 400; opacity: .75; }
+.mg-body { border-radius: var(--rad, 18px); overflow: hidden; }
+.mg-opt .mg-lbl { display: flex; flex-direction: column; gap: 2px; }
+.mg-why { font-size: calc(11.5px * var(--ui-scale, 1)); color: var(--fg-subtle); font-weight: 400; }
+.mg-off { opacity: .5; }
+.mg-manage { color: var(--accent); }
+.mg-manage-note {
+  font-size: calc(12.5px * var(--ui-scale, 1)); color: var(--fg-muted);
+  line-height: 1.7; padding: 2px 4px 14px;
+}

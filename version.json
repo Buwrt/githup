@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1415431,
-  "sha256": "3e8ae947a79fbe48c297198dd2d097ab2caa27aade6cd6074ffc78a520da9e7f",
-  "src_sha256": "31a0aa51fc9a85c85c9c275b81fbf683bdf64cc28b8b6a242cb3521b480f5af5",
-  "notes": "githup v1.2.21（同版本换包）；修复「设置 → 外观 → 动效」开关：原实现把点击前的旧状态传给 setSwitch，导致视觉开关与实际值永远相反、慢一拍，表现为关掉后打不开、有时连关都关不掉。现改为传新状态，连续点击 6 次实测 Store.motion、data-motion、data-on、开关视觉与副标题五处始终一致。只动 page-user.js 一个文件，其余主体与整体算法未改。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1418255,
+  "sha256": "c79c562ae477d8ce27e2aec6443797c0cbdcf1eaabedadc8d53b41f2c17630b0",
+  "src_sha256": "45e36efe80b0a3ad7fcda25532579df1390b6bd0c58882ff1942b809d8319f13",
+  "notes": "githup v1.2.21（同版本换包）；重做「更多」菜单：17 项按「浏览 / 协作与数据 / 管理 / 外链与分享」四组归类，组可折叠、每项可隐藏，新增「管理入口」面板与设置页「菜单管理」，并按管理员/写入/登录/Discussions 开关前置标注不可用原因；删除无官方接口的 Copilot「能力说明」占位页签；弹层加防叠加保护。真实接口页面保持完整形态。只动 6 个前端文件，主体与整体算法未改。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }
