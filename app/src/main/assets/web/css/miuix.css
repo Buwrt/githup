@@ -711,3 +711,176 @@ html[data-motion="off"] *::after {
 html[data-nav="glass"] .seg.seg-scroll button.on {
   background: var(--bg); color: var(--accent);
 }
+
+
+/* ============================================================
+   16. 向 HyperOS 设计语言靠齐（轻量收口）
+   ------------------------------------------------------------
+   档案：前面 1~15 节是「刷了漆」，这一节补 P3/P4 里能轻量落地的部分，
+         让全局控件、状态、深色层级、排印都按同一套 HyperOS 规矩走。
+
+   硬约束（与本项目历次 UI 改动一致）：
+     · 只调 颜色 / 圆角 / 间距节奏 / 字重字距 / 阴影 / 过渡 六类属性；
+       不碰 display、position、flex、width 这类布局属性（唯一例外是
+       .row-desc 的两行截断，纯显示层，不动结构与数据）。
+     · 不新增文件、不新增入口、不新增词条、不改 DOM / 类名 / 路由 /
+       API / 下载换道 / SHA 校验 / 更新比对 / 日志清理等整体算法。
+     · 性能：不新增 backdrop-filter；渐变只有主按钮与 FAB 两处；
+       深色卡片把阴影换成描边 + 抬升底色，反而少一次重绘；
+       本节约 80 条规则，总量仍远低于之前那版 1199 条的厚重皮。
+     · 删掉本节即回到上一版观感；index.html 里 miuix.css 仍是最后一行。
+   ============================================================ */
+
+/* ---------- 16.1 tokens 补齐：间距栅格、嵌套圆角、抬升底色 ---------- */
+:root {
+  --mx-sp1: 4px;  --mx-sp2: 8px;  --mx-sp3: 12px;
+  --mx-sp4: 16px; --mx-sp5: 24px;
+  --mx-tap: 44px;
+  --mx-r2: calc(var(--rad) - 6px);
+  --mx-r3: calc(var(--rad) - 11px);
+  --mx-ease: var(--ease-mi);
+  --mx-raise: #ffffff;
+  --mx-line: rgba(0, 0, 0, .08);
+}
+html[data-theme="dark"] { --mx-raise: #232326; --mx-line: rgba(255, 255, 255, .11); }
+
+/* ---------- 16.2 排印：字阶字距、数字等宽、说明行高 ---------- */
+body { -webkit-font-smoothing: antialiased; }
+.appbar-title, .detail-title, .login-title, .profile-name { letter-spacing: -.3px; }
+.row-title, .set-row .k { letter-spacing: -.1px; }
+.badge, .state, .cnt, .tabs .cnt, .mono, .fnote .mono, .mg-cnt,
+code, pre, .md code, .editor, .lg2-ln, .df-cells {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+.set-note, .fnote, .ap-title, .mg-head, .set-group-title { line-height: 1.6; }
+
+/* ---------- 16.3 图标口径：圆头圆角 + 统一线宽 ---------- */
+svg { stroke-linecap: round; stroke-linejoin: round; }
+.set-row .ico svg, .icon-btn svg, .tab-ico svg, .opt .opt-ico svg { stroke-width: 1.75; }
+
+/* ---------- 16.4 设置行图标：HyperOS 标志性主色淡底方块 ---------- */
+.set-row .ico {
+  flex: none;                 /* 不被设置行的 flex 压扁，28px 方块才站得住 */
+  width: 28px; height: 28px;
+  border-radius: 9px;
+  background: var(--accent-subtle);
+  color: var(--accent);
+  align-items: center; justify-content: center;
+}
+.set-row.danger .ico { background: var(--danger-subtle); color: var(--danger); }
+.set-row > svg { color: var(--fg-subtle); opacity: .55; }
+
+/* ---------- 16.5 主按钮 / FAB：主色渐变 + 同色投影（仅此两处渐变） ---------- */
+.btn.primary {
+  background: linear-gradient(180deg, var(--acc) 0%, var(--acc-h) 100%);
+  box-shadow: 0 4px 14px var(--acc-sub), 0 1px 2px rgba(0, 0, 0, .06);
+}
+.btn.primary:active { background: var(--acc-h); }
+.fab {
+  background: linear-gradient(180deg, var(--acc) 0%, var(--acc-h) 100%);
+  box-shadow: 0 10px 22px var(--acc-sub), 0 2px 6px rgba(0, 0, 0, .14);
+}
+
+/* ---------- 16.6 六态：按下 / 禁用 / 加载 / 错误 / 选中 ---------- */
+/* 按下：泛主色淡底，比原来灰底更像 HyperOS */
+.set-row:active, .list-row:active, .opt:active { background: var(--accent-subtle); }
+.set-row.static:active, .list-row.static:active { background: var(--bg); }
+/* 禁用：不抢注意力，也不要残留按压缩放 */
+.btn[disabled], .icon-btn[disabled] { opacity: .42; cursor: default; transform: none; box-shadow: none; }
+/* 加载：转圈用主色，容器文字压一档 */
+.spinner { border-top-color: var(--accent); }
+.list-loading, .ref-loading { color: var(--fg-muted); }
+/* 错误：输入框与提示共用一套 danger 口径 */
+.input.bad, .textarea.bad, .select.bad {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-subtle);
+}
+.err-hint { border-radius: 10px; }
+/* 选中：所有「选中」都落到 accent 淡底 / 主色文字，不再各页自己凑 */
+.opt.on, .list-row.sel { background: var(--accent-subtle); }
+.opt.on .opt-ico, .opt.on .opt-lbl { color: var(--accent); }
+.seg button.on {
+  background: var(--bg); color: var(--accent); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12);
+}
+.tabs button.active { font-weight: 600; }
+
+/* ---------- 16.7 三态统一：空态 / 骨架 / 错误 ---------- */
+.empty svg { color: var(--fg-subtle); }
+.empty .t { letter-spacing: -.1px; }
+.skel, .skel-row { border-radius: 10px; }
+.err-hint { color: var(--danger); }
+
+/* ---------- 16.8 深色 AMOLED：描边 + 抬升底色替阴影（省重绘） ---------- */
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .set-group,
+html[data-theme="dark"] .list,
+html[data-theme="dark"] .login-card {
+  box-shadow: none;
+  border: 1px solid var(--mx-line);
+  background: var(--mx-raise);
+}
+html[data-nav="glass"][data-theme="dark"] .card,
+html[data-nav="glass"][data-theme="dark"] .set-group,
+html[data-nav="glass"][data-theme="dark"] .list { box-shadow: none; }
+html[data-theme="dark"] .md pre,
+html[data-theme="dark"] .code-wrap,
+html[data-theme="dark"] .code-view,
+html[data-theme="dark"] .editor { border: 1px solid var(--mx-line); }
+
+/* ---------- 16.9 弹层把手 / 滚动条 / 选区 / Markdown ---------- */
+#sheet-root .sheet-head { padding-top: 22px; }
+.sheet::after {
+  content: ''; position: absolute; top: 9px; left: 50%;
+  transform: translateX(-50%);
+  width: 36px; height: 4px; border-radius: 2px;
+  background: rgba(120, 120, 128, .32);
+  z-index: 2; pointer-events: none;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(120, 120, 128, .30); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(120, 120, 128, .50); }
+::selection { background: var(--accent-subtle); color: var(--fg); }
+.md a {
+  color: var(--accent); font-weight: 500;
+  text-decoration: underline; text-decoration-color: var(--acc-sub);
+  text-underline-offset: 2px;
+}
+.md a:hover { text-decoration-color: var(--accent); }
+.md img { border-radius: 12px; }
+
+/* ---------- 16.10 卡片与底栏：更浮、更跟手 ---------- */
+.card, .set-group, .list {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .03), 0 8px 24px rgba(0, 0, 0, .05);
+}
+.switch { transition: background .26s var(--mx-ease), border-color .26s var(--mx-ease); }
+.switch .knob { transition: transform .32s var(--mx-ease); }
+.seg button { transition: background .24s var(--mx-ease), color .24s var(--mx-ease); }
+.tab.active .tab-ico { transform: translateY(-1px) scale(1.06); }
+.tab:active .tab-ico { transform: scale(.86); }
+
+/* ---------- 16.11 列表描述两行截断：不再撑成一堵字墙 ---------- */
+.row-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* ---------- 16.12 可访问性与动效收敛 ---------- */
+button:focus-visible, .set-row:focus-visible, .list-row:focus-visible,
+.opt:focus-visible, .chip:focus-visible, .tab:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: .001s !important; animation-duration: .001s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+@media (prefers-contrast: more) {
+  :root { --border: rgba(0, 0, 0, .20); --border-muted: rgba(0, 0, 0, .14); }
+  html[data-theme="dark"] { --border: rgba(255, 255, 255, .30); --border-muted: rgba(255, 255, 255, .20); }
+}

@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1419415,
-  "sha256": "d99d034f3372add0b15cb289fb348d2eaeb4ae530b279d8383589c6640410643",
-  "src_sha256": "293ffd080ffbd7e08b55d446e69aa253e56ccece83d396e2edcd20c2cdcb3471",
-  "notes": "githup v1.2.21（同版本换包）；按用户要求从「我的 → 设置 → 账号与设备」中去掉「菜单管理」这一行及对应跳转与英文词条。管理入口功能本身不删：仍在仓库「更多」菜单底部的「管理入口」，分组/隐藏/默认开关/恢复默认照旧。设置页保留 Copilot、安全与会话、Codespaces 三项。只动 2 个前端文件，主体与整体算法未改。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1421895,
+  "sha256": "19b44e5dfc972dcf3daf0317f2139155b15568490dcb98f2993d20593553ebb5",
+  "src_sha256": "45ea49a3de6317e7e5be33560cd29cd3e51cde4517d0d5a4b4696aa772c68235",
+  "notes": "githup v1.2.21（同版本换包）；向 HyperOS 设计语言靠齐：补齐设计令牌、设置行主色淡底图标、主按钮/FAB 渐变、六态与空态/骨架/错误三态、图标圆头与数字等宽、深色描边+抬升底色、弹层把手与滚动条、列表描述两行截断。只动 css/miuix.css 一层，不新增文件/入口/词条，主体与整体算法未改；性能上不新增磨砂、渐变仅 2 处、深色阴影改描边反而少一次重绘。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }
