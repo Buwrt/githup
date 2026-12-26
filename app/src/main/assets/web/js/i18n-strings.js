@@ -2359,7 +2359,6 @@
     "关掉的入口不会消失，只是从「更多」菜单里收起来；随时可以再打开。": "Hidden entries stay available; they just leave the More menu. Re-enable anytime.",
     "恢复默认": "Restore defaults",
     "已恢复默认": "Defaults restored",
-    "菜单管理": "Menu management",
     "当前版本不支持": "Not supported in this version",
     "默认收起了 5 个需要额外权限的入口，在下面打开即可。": "Five entries needing extra permissions are hidden by default; turn them on below.",
   };
