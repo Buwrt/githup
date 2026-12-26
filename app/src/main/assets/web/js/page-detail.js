@@ -1619,7 +1619,7 @@
     '.lg2-gname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
     '.lg2-gtime{flex:none;font-size:11px;color:var(--fg-muted);font-weight:400}' +
     '.lg2-lines{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;' +
-      'font-size:12px;line-height:1.6;padding:2px 0 8px;overflow-x:auto}' +
+      'font-size:var(--code-font, 12px);line-height:1.6;padding:2px 0 8px;overflow-x:auto}' +
     '.lg2-line{display:flex;align-items:flex-start;min-width:max-content}' +
     '.lg2-line:hover{background:var(--bg-subtle)}' +
     '.lg2-line.hit{background:rgba(9,105,218,.13)}' +
@@ -1631,7 +1631,8 @@
     '.lg2-hititem{display:flex;gap:8px;padding:5px 0;cursor:pointer;align-items:baseline}' +
     '.lg2-hitwhere{flex:none;color:var(--fg-muted);font-size:11px;max-width:38%;' +
       'overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-    '.lg2-hittx{flex:1;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace}' +
+    '.lg2-hittx{flex:1;word-break:break-word;font-family:ui-monospace,Menlo,Consolas,monospace;' +
+      'font-size:var(--code-font, 12px)}' +
     RS_CSS;
 
   /** lg2 样式全局注入一次：日志面板与运行详情页共用。

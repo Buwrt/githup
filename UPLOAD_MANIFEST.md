@@ -15,55 +15,50 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`6baa3e448f11bd78bbd12409ebab1f5e3e4e5b5b99d76285d331b1dc10ec034d`
-- APK 大小：`1425591` B
-- 源码指纹 `src_sha256`：`b69f4a8fa8e4e660e4e21d5587f110cc75b09eb0e25f0ea52825028c26255e05`
+- APK SHA-256：`5de355882247ae1225a75671ce863f4f075e979f7a041da10764253f85a3581a`
+- APK 大小：`1426559` B
+- 源码指纹 `src_sha256`：`460b294d7ac58a7008df03e23bd6db4b2233901cdf543ddbd7abd1b5b227425d`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**底栏圆形点击动画（第 19 节）**
+**代码字号全覆盖（第 20 节）**
 
 ### 现象
 
-装上只摘掉 `.tab:active` 淡底的那枚包后，点底栏仍看到一块淡淡的正方形；
-但点击反馈不能没有，所以不能简单把动画一起删掉。
+设置 → 外观 → 代码字号 切 12 / 13 / 15 / 17，界面字几乎不动，像开关是假的。
 
 ### 根因
 
-第 18.4 节的淡底规则虽已清掉，Android WebView 仍可能给 `<button>` 补一层
-矩形按压高亮；同版本换包若未覆盖安装，旧规则也还在。
-底栏 `.tab` 是等分矩形格、`border-radius: 0`、`#tabbar` 不裁切，
-任何铺在格子上的底色都会露出方角。
+写入链路本来是好的：Store.set → App.applyCodeFont → 根节点 inline `--code-font`，
+jsdom 连点四档可复现变量从 12px 到 17px 精确变化。
+问题在覆盖面 —— 基础 CSS 里只有 5 个容器读 `var(--code-font)`，
+Actions 日志 `.lg2-*`、PR diff 预览、PR 编辑文件 textarea、代码搜索片段、
+表格内代码、指纹列、差异统计、文件头等仍是写死 10~13px，所以「根本控制不了」。
 
-### 改法（只动一个文件）
+### 改法
 
-- 双保险：`#tabbar .tab` 与 `#tabbar .tab:active` 背景锁死 `transparent !important`，
-  再声明 `-webkit-tap-highlight-color: transparent`；
-- 点击动画：非选中格 `::before` 画一枚 `999px` 圆，常态 `opacity:0 / scale(.82)`，
-  `:active` 时 `opacity:1 / scale(1)`，带 .18s/.28s 过渡，松手淡出；
-  与 `.tab-ind` 同形同色，像指示器提前亮起；选中格不重复叠色；
-- 图标与文字 `z-index:1` 浮在圆上；原有图标 `scale(.86)`、文字 `scale(.94)` 保留；
-- 不给 `#tabbar` 加 `overflow:hidden`，指示器外扩 6px 的玻璃环保住；
-- 动效开关的 `*::before` 全局规则自动覆盖新动画，关动效时同步失效。
+- `css/miuix.css` 第 20 节：零散固定值改成 `calc(var(--code-font, 13px) * .92 / .85 / .77)`，
+  保留原有层级比例；五核心容器兜底统一；新增 `.ap-font-pv` / `.ap-font-note` 样式；
+- `js/page-detail.js`：动态注入的日志样式 `.lg2-lines` / `.lg2-hittx` 改接变量；
+- `js/page-extras.js`：PR diff 预览、PR 编辑框两处 inline 字号改接变量；
+- `js/page-user.js`：外观面板加等宽预览行与当前 px 值，点档位即时刷新 + toast。
 
 ### 主体与整体算法
 
-不新增文件、入口、词条、类名；不改 DOM / 路由 / API / 下载换道 /
+不新增文件、入口、词条、类名；不改 DOM 结构 / 路由 / API / 下载换道 /
 SHA 与 guard 校验 / 静默更新比对 / 版本号裁决 / 日志清理。
-第 16/17/18 节能力、六色强调色、三档圆角、动效开关、页签横向滚动、
-分组菜单管理、附件上传入口全部保留。
+第 16/17/18/19 节能力、六色强调色、三档圆角、动效开关、页签横向滚动、
+分组菜单管理、底栏圆形点击动画、附件上传入口全部保留。
 
 ### 性能
 
-规则 294 → 299，全站 989 条；不新增 `backdrop-filter`、不新增渐变，
-伪元素只在按下时短暂合成一层，不增加常驻重绘。
+规则 299 → 307，全站 997 条；不新增 `backdrop-filter`、不新增渐变。
 
 ### 验证
 
-Chromium 移动设备模拟（is_mobile + has_touch）强制 `:active`：
-格子背景 `rgba(0,0,0,0)`、tap 高亮透明、`::before` 为 999px 圆且 opacity 1 / scale 1；
-截图确认只有两枚圆、无方角；第 18 节 26 项 computed-style 回归断言全过。
+jsdom 点击链路 4 档、Chromium 13 个代码容器 computed-style 单调联动、
+第 18 节 26 项断言与 4 个 js 语法检查全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

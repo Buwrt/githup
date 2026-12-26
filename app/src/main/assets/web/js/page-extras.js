@@ -1722,7 +1722,7 @@ function confirmThen(title, msg, btn, danger, fn) {
           function fileSheet(path, f) {
             UI.menu(t('文件操作'), [{ icon: 'diff', label: t('看 diff'), key: 'diff' }, { icon: 'pencil', label: t('编辑并直接提交'), key: 'edit' },
               { icon: 'comment', label: t('行内评论 / suggestion'), key: 'comment' }, { icon: 'trash', label: t('删除文件'), key: 'del' }]).then(function (k) {
-              if (k === 'diff') return UI.sheet({ title: path, full: true, body: '<div class="card" style="padding:12px"><div style="font-family:monospace;font-size:12px;line-height:1.6;white-space:pre-wrap">' +
+              if (k === 'diff') return UI.sheet({ title: path, full: true, body: '<div class="card" style="padding:12px"><div class="code-frag-pv" style="font-family:monospace;font-size:var(--code-font, 12px);line-height:1.6;white-space:pre-wrap">' +
                 esc(f.patch || t('这个文件的 diff 太大，GitHub 没在列表里返回 patch。')) + '</div></div>', foot: '<button class="btn" data-no>' + esc(t('关闭')) + '</button>',
                 onMount: function (el, cl) { document.getElementById('sheet-root').querySelector('[data-no]').onclick = cl; } });
               if (k === 'edit') return editOne(fullName, headRepo, branch, path);
@@ -1764,7 +1764,7 @@ function confirmThen(title, msg, btn, danger, fn) {
       UI.loading(false);
       UI.sheet({ title: path, full: true,
         body: '<div class="field"><label>' + esc(t('提交说明')) + '</label><input class="input" id="ef-msg" value="Update ' + esc(path) + '"></div>' +
-          '<div class="field"><label>' + esc(t('文件内容')) + '</label><textarea class="textarea" id="ef-txt" style="min-height:340px;font-family:monospace;font-size:12px"></textarea></div>' +
+          '<div class="field"><label>' + esc(t('文件内容')) + '</label><textarea class="textarea" id="ef-txt" style="min-height:340px;font-family:monospace;font-size:var(--code-font, 13px)"></textarea></div>' +
           note(t('提交到 ') + headRepo + ':' + branch),
         foot: '<button class="btn" data-no>' + esc(t('取消')) + '</button><button class="btn primary" data-yes>' + esc(t('提交修改')) + '</button>',
         onMount: function (el, close) {

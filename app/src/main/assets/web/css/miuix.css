@@ -1166,3 +1166,45 @@ html[data-theme="dark"] #tabbar { border-top-color: var(--mx-line); }
 }
 /* 图标与文字浮在圆之上，圆只是反馈层，不挡内容 */
 #tabbar .tab-ico, #tabbar .tab-label { position: relative; z-index: 1; }
+
+
+/* ---------- 20. 代码字号全覆盖：一处变量，全站代码文本都跟着变 ----------
+   设置 → 外观 → 代码字号 写的是根节点 --code-font，原本只有 5 个容器读它：
+   .md pre code / .code-wrap pre / .code-lines / .editor / .diff-body。
+   Actions 日志、PR diff 预览、PR 编辑框、代码搜索片段、表格内代码、指纹列、
+   差异统计这些「看着也是代码」的地方仍是写死 10~13px，所以调档位像没反应。
+   本节把基础层的零散固定值统一成按 --code-font 缩放（保留原本层级比例），
+   并给外观面板的字号预览行定样式；JS 动态注入的日志样式也已在源头改成变量。 */
+.ap-font-pv {
+  font-family: var(--mono, monospace);
+  font-size: var(--code-font, 13px);
+  line-height: 1.6;
+  color: var(--fg-muted);
+  background: var(--code-bg);
+  border-radius: var(--mx-r2);
+  padding: 10px 12px;
+  margin-top: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ap-font-note {
+  font-size: calc(11.5px * var(--ui-scale, 1));
+  color: var(--fg-subtle);
+  padding: 4px 4px 0;
+  text-align: right;
+}
+/* 基础层写死的等宽小字：改成按代码字号缩放，比例对齐原先的 10~13px */
+.md code { font-size: calc(var(--code-font, 13px) * .92); }
+.md td code, .fp-table td.fp-val code, .diff-stat {
+  font-size: calc(var(--code-font, 13px) * .85);
+}
+.fp-hint code { font-size: calc(var(--code-font, 13px) * .77); }
+.diff-file-head, .code-meta { font-size: calc(var(--code-font, 13px) * .92); }
+/* 核心五容器兜底统一（基础层已用变量，这里保证不被后续规则盖回去） */
+.md pre code, .code-wrap pre, .code-lines, .editor, .diff-body {
+  font-size: var(--code-font, 13px);
+}
+/* 日志面板（page-detail.js 动态注入）、PR diff 预览与编辑框、代码搜索片段 */
+.lg2-lines, .lg2-hittx, .df-cells, .code-frag-pv {
+  font-size: var(--code-font, 12px);
+}

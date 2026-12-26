@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1425591,
-  "sha256": "6baa3e448f11bd78bbd12409ebab1f5e3e4e5b5b99d76285d331b1dc10ec034d",
-  "src_sha256": "b69f4a8fa8e4e660e4e21d5587f110cc75b09eb0e25f0ea52825028c26255e05",
-  "notes": "githup v1.2.21（同版本换包）；底栏按下态收口：把 #tabbar .tab 与 :active 的背景都锁死为 transparent（含 WebView tap 高亮），方角来源彻底清除；点击动画改由非选中格 ::before 的一枚圆淡入放大、松手淡出表达，与选中指示器同形同色，配合原有图标/文字缩放。只动 css/miuix.css 第 19 节，不新增文件/入口/词条/类名，主体与整体算法未改；不给 #tabbar 加 overflow:hidden（保住玻璃环），规则 294 → 299（全站 989 条），不新增磨砂与渐变，动效开关仍生效。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1426559,
+  "sha256": "5de355882247ae1225a75671ce863f4f075e979f7a041da10764253f85a3581a",
+  "src_sha256": "460b294d7ac58a7008df03e23bd6db4b2233901cdf543ddbd7abd1b5b227425d",
+  "notes": "githup v1.2.21（同版本换包）；修复「设置 → 外观 → 代码字号」像不生效：根节点 --code-font 原本只有 5 个容器读，Actions 日志、PR diff 预览与编辑框、代码搜索片段、表格内代码、指纹列、差异统计等仍写死 10~13px。现在基础层零散固定值改成按 --code-font 缩放（保留原有层级比例），日志样式与两处内联预览在 JS 源头接上变量；外观面板加一行等宽字号预览与当前值，点档位当场看到字变大变小并 toast 确认。只动 miuix.css 第 20 节 + page-user.js / page-detail.js / page-extras.js 各两处，不新增文件/入口/词条/类名，主体与整体算法未改；规则 299 → 307（全站 997 条），不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

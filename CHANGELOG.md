@@ -233,6 +233,19 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
 - 只改 `css/miuix.css`；规则 294 → 299（全站 989 条），第 16/17/18 节能力、
   六色强调色、三档圆角、动效开关、页签横向滚动、分组菜单管理、附件上传入口全保留；
   主体与整体算法未动；Chromium 移动模拟强制 `:active` 复验 + 26 项回归断言全过。
+- **代码字号全覆盖（第 20 节）**：外观里调 12/13/15/17 像没反应，
+  根因不是写入链路坏 —— Store / applyCodeFont / 根节点 --code-font 都正常，
+  而是只有 `.md pre code` / `.code-wrap pre` / `.code-lines` / `.editor` / `.diff-body`
+  五处读变量，其余「看着也是代码」的地方写死 10~13px。
+  · CSS：表格内代码、指纹列、差异统计、文件头、代码元信息改成按 --code-font 缩放；
+  · JS 源头：Actions 日志 `.lg2-lines` / `.lg2-hittx`、PR diff 预览、PR 编辑框接变量；
+  · 外观面板：加等宽字号预览行与当前 px 值，点档位即时变大变小 + toast；
+  · 五核心容器兜底统一，六色强调色 / 三档圆角 / 动效开关 / 底栏圆形点击动画全保留。
+- 只改 `css/miuix.css` 第 20 节与 3 个 js 各两处；规则 299 → 307（全站 997 条），
+  不新增磨砂与渐变；主体与整体算法未动。
+- 验证：jsdom 连点四档（Store / root 变量 / active / 预览值一致）、
+  Chromium 13 个代码容器 computed-style 12→17px 单调且精确跟随、
+  第 18 节 26 项回归断言全过。
 
 ---
 

@@ -2076,7 +2076,12 @@ var ed = UI.$('#edit', host);
         UI.seg('ap-font', [
           { key: '12', label: '12' }, { key: '13', label: '13' },
           { key: '15', label: '15' }, { key: '17', label: '17' }
-        ], font) + '</div>';
+        ], font) +
+        /* 字号预览：点档位当场看得到字变大变小，不再是「改了没反应」。
+           字号本身由 --code-font 驱动，这段只负责把当前值显示出来。 */
+        '<div class="ap-font-pv" id="ap-font-pv">const ver = &quot;1.2.21&quot;; // ' +
+          window.I18n.t('代码字号') + '</div>' +
+        '<div class="ap-font-note" id="ap-font-note">' + U.esc(font) + 'px</div></div>';
 
     UI.sheet({
       title: window.I18n.t('外观'),
@@ -2109,6 +2114,9 @@ var ed = UI.$('#edit', host);
         bindSeg('ap-font', function (v) {
           window.Store.set('codeFont', +v);
           if (window.App && window.App.applyCodeFont) window.App.applyCodeFont();
+          var note = bodyEl.querySelector('#ap-font-note');
+          if (note) note.textContent = v + 'px';
+          try { UI.toast(window.I18n.t('代码字号') + ' ' + v + 'px'); } catch (e) {}
           refreshAppearanceRow();
         });
 
