@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1425059,
-  "sha256": "6e05c286552262e1f55d96faf76d405023b5a3ba9e4907e57423ac46edf06db7",
-  "src_sha256": "d36768592e8bc609ceb0db7d1a592ba8f294814cbb186f14b8564b53904bcb5b",
-  "notes": "githup v1.2.21（同版本换包）；修复底栏按下时冒出方形色块：第 18.4 节把 .tab:active 从淡底组合规则里摘出，底栏按压反馈保留 app.css 原有的图标与文字缩放，圆形指示器不再被方形底盖住。只动 css/miuix.css 一个选择器与一条注释，不新增文件/入口/词条/类名，主体与整体算法未改；规则数仍 294（全站 984 条），不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1425591,
+  "sha256": "6baa3e448f11bd78bbd12409ebab1f5e3e4e5b5b99d76285d331b1dc10ec034d",
+  "src_sha256": "b69f4a8fa8e4e660e4e21d5587f110cc75b09eb0e25f0ea52825028c26255e05",
+  "notes": "githup v1.2.21（同版本换包）；底栏按下态收口：把 #tabbar .tab 与 :active 的背景都锁死为 transparent（含 WebView tap 高亮），方角来源彻底清除；点击动画改由非选中格 ::before 的一枚圆淡入放大、松手淡出表达，与选中指示器同形同色，配合原有图标/文字缩放。只动 css/miuix.css 第 19 节，不新增文件/入口/词条/类名，主体与整体算法未改；不给 #tabbar 加 overflow:hidden（保住玻璃环），规则 294 → 299（全站 989 条），不新增磨砂与渐变，动效开关仍生效。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

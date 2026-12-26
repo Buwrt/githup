@@ -222,6 +222,17 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
 - 只改 `css/miuix.css` 一个选择器与一条说明注释；规则数仍 294，
   第 16/17/18 节其余能力、六色强调色、三档圆角、动效开关、页签横向滚动、
   分组菜单管理、深色 `.row-act` 白底修复全部保留；主体与整体算法未动。
+- **底栏圆形点击动画（第 19 节）**：上一轮只摘掉 `.tab:active` 的淡底，
+  但 Android WebView 对 `<button>` 仍可能补一层按压高亮，旧包未覆盖安装也会留残影。
+  · 双保险：`#tabbar .tab` 与 `:active` 背景用 `!important` 锁成 transparent，
+    并再声明一次 `-webkit-tap-highlight-color: transparent`；
+  · 点击动画改用非选中格 `::before` 的一枚 999px 圆：`opacity 0→1`、
+    `scale(.82)→1`，松手淡出，与 `.tab-ind` 同形同色；选中格已有指示器不叠色；
+  · 图标/文字抬到 `z-index:1`，原有 `scale(.86)` / `scale(.94)` 缩放保留；
+  · 不给 `.tab` 补圆角（会成长条），也不给 `#tabbar` 加 `overflow:hidden`（会裁玻璃环）。
+- 只改 `css/miuix.css`；规则 294 → 299（全站 989 条），第 16/17/18 节能力、
+  六色强调色、三档圆角、动效开关、页签横向滚动、分组菜单管理、附件上传入口全保留；
+  主体与整体算法未动；Chromium 移动模拟强制 `:active` 复验 + 26 项回归断言全过。
 
 ---
 

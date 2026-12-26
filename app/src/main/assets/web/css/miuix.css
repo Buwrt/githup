@@ -1138,3 +1138,31 @@ html[data-theme="dark"] #tabbar { border-top-color: var(--mx-line); }
 @media (prefers-reduced-motion: reduce) {
   .skel, .skel-row, .spinner { animation: none; }
 }
+
+
+/* ---------- 19. 底栏按下态收口：方形彻底消失，点击动画改成圆的 ----------
+   第 18.4 节虽已把 .tab:active 从淡底规则里摘出，但 Android WebView 对
+   <button> 仍可能补一层按压高亮；上一版同号换包若未覆盖安装也会留下旧规则。
+   这里做双保险：底栏格子本身永远透明，杜绝任何方角来源。
+   点击反馈不再靠「铺底」，而是让一枚与选中指示器同形的圆淡入放大、
+   松手淡出 —— 有动画、没有方角，也不动 #tabbar 的 overflow（玻璃环保住了）。 */
+#tabbar .tab {
+  background: transparent !important;
+  -webkit-tap-highlight-color: transparent;
+}
+#tabbar .tab:active { background: transparent !important; }
+
+/* 非选中格按下时亮起一枚圆；选中格已有 .tab-ind，不重复叠色 */
+#tabbar .tab:not(.active)::before {
+  content: ''; position: absolute; inset: 0;
+  border-radius: 999px;
+  background: var(--accent-subtle);
+  opacity: 0; transform: scale(.82);
+  transition: opacity .18s ease, transform .28s var(--ease-mi);
+  pointer-events: none; z-index: 0;
+}
+#tabbar .tab:not(.active):active::before {
+  opacity: 1; transform: scale(1);
+}
+/* 图标与文字浮在圆之上，圆只是反馈层，不挡内容 */
+#tabbar .tab-ico, #tabbar .tab-label { position: relative; z-index: 1; }
