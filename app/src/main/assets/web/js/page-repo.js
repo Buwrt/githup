@@ -15,6 +15,26 @@
   ];
   var TAB_KEYS = TABS.map(function (t) { return t.key; });
 
+  /* 标签栏顺序与显隐：用户在「更多 → 管理入口 → 标签栏顺序」里调。
+     TAB_KEYS 不动 —— 路由校验照旧，从 URL 直接进来仍有兜底页面；
+     这里只决定「摆哪几个、按什么顺序摆」，纯界面偏好。 */
+  function orderedTabs(repo) {
+    var prefs = UI.menuPrefs(), byKey = {};
+    TABS.forEach(function (t) { byKey[t.key] = t; });
+    var list = UI.tabOrder().map(function (k) { return byKey[k]; }).filter(Boolean)
+      .filter(function (t) {
+        var v = prefs['tab_' + t.key];
+        return !(v === false || v === 0 || v === '0');
+      })
+      .filter(function (t) {
+        /* 官网口径：仓库关了 Issues 就不摆这一栏，也不摆它的计数。 */
+        return t.key !== 'issues' || !issuesDisabled(repo);
+      });
+    /* 「更多」是管理入口本身，固定在最后：藏了就再也进不来改回来 */
+    if (byKey.more) list.push(byKey.more);
+    return list;
+  }
+
   /* tabX：每个仓库各自记住 tab 栏横向滚到哪了。
      原来每次进/切 tab 都是全新 DOM，scrollLeft 一律归零 —— 用户为了够到最右的
      「发布」「更多」，每次都得重新拉一遍，拉完一刷新还弹回最左。
@@ -347,6 +367,9 @@
        以前拿子页名去比对按钮，一个都对不上，于是整排按钮没有一项是高亮的，
        看着像「我没选中任何东西」。它们都从「更多」来，就高亮「更多」。 */
     var activeTab = TAB_KEYS.indexOf(tab) >= 0 ? tab : (isSub ? 'more' : 'code');
+    var tabList = orderedTabs(repo);
+    /* 当前页那栏被用户收起时，整排按钮不能一个都不高亮 —— 落到固定项「更多」 */
+    if (!tabList.some(function (t) { return t.key === activeTab; })) activeTab = 'more';
     return '<div class="repo-head">' +
       '<div class="repo-name">' + window.icon(repo.fork ? 'repo-forked' : 'repo', 16) +
       '<a class="owner" href="#/' + U.esc(parts[0]) + '">' + U.esc(parts[0]) + '</a>' +
@@ -388,11 +411,7 @@
       '<button class="btn" id="btn-fork">' + window.icon('repo-forked', 15) + 'Fork</button>' +
       '</div>' +
       '</div>' +
-      '<div class="tabs" id="rtabs">' + TABS.filter(function (t) {
-        /* 官网口径：仓库关了 Issues 就不摆这一栏，也不摆它的计数。
-           TAB_KEYS 不动 —— 路由校验照旧，从 URL 直接进来仍有兜底页面。 */
-        return t.key !== 'issues' || !issuesDisabled(repo);
-      }).map(function (t) {
+      '<div class="tabs" id="rtabs">' + tabList.map(function (t) {
         var cnt = '';
         /* 议题：open_issues_count 里混着 PR，减掉才是真的；
            拉取请求：以前这一栏一个数都没有，现在补上数出来的 PR 数。 */
@@ -857,7 +876,17 @@
   }
 
   function openMoreManage() {
-    UI.menuManage(moreAvail({ permissions: { admin: true, push: true } }), window.I18n.t('管理入口'));
+    return UI.menuManage(moreAvail({ permissions: { admin: true, push: true } }),
+      window.I18n.t('管理入口'),
+      { tabs: TABS.filter(function (t) { return t.key !== 'more'; }) })
+      .then(function (changed) {
+        if (changed) {
+          /* 顺序/显隐是界面偏好：清掉页面缓存再重画当前页，当场生效 */
+          try { window.App.clearPageCache(); } catch (e) {}
+          try { window.Router.reload(); } catch (e) {}
+          try { UI.toast(window.I18n.t('顺序已更新')); } catch (e) {}
+        }
+      });
   }
   window.MoreMenu = { groups: MORE_GROUPS, manage: openMoreManage };
 

@@ -1208,3 +1208,22 @@ html[data-theme="dark"] #tabbar { border-top-color: var(--mx-line); }
 .lg2-lines, .lg2-hittx, .df-cells, .code-frag-pv {
   font-size: var(--code-font, 12px);
 }
+
+
+/* ---------- 21. 管理入口里的「标签栏顺序」行 ----------
+   与逐项开关同一套 .set-row 观感，右侧多两枚上/下箭头；
+   关掉的那一行开关变灰但箭头仍可用，顺序和显隐各管各的。 */
+#mg-tabs .mg-tab-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+#mg-tabs .mg-tab-row .k { flex: 1; min-width: 0; }
+#mg-tabs .mg-tab-row .switch { flex: none; }
+.mg-mv {
+  flex: none; width: 30px; height: 30px; padding: 0;
+  border: 1px solid var(--border); background: var(--btn-bg);
+  color: var(--fg-muted); border-radius: var(--mx-r3, 8px);
+  font-size: 14px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.mg-mv:active { background: var(--accent-subtle); color: var(--accent); }
+.mg-mv[disabled] { opacity: .35; cursor: default; }
+html[data-theme="dark"] .mg-mv { background: var(--canvas-inset); }

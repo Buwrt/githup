@@ -274,6 +274,23 @@
        discussions: false, insights: false, security: false,
        projects: false, advanced: false
      },
+     /* 仓库页那排主标签的出厂顺序 —— 就是现在代码/议题/拉取请求/Actions/发布。
+        顺序只存界面偏好 Store.tabOrder；校验时去重、补齐、丢弃陌生 key，
+        所以旧包残留或手改坏的数据都不会把某一栏弄丢。
+        显隐仍走 menuPrefs，key 用 tab_<key> 前缀，不和「更多」里的项撞名。 */
+     DEFAULT_TAB_ORDER: ['code', 'issues', 'pulls', 'actions', 'releases'],
+     tabOrder: function () {
+       var D = UI.DEFAULT_TAB_ORDER, out = [];
+       try {
+         var v = window.Store.get('tabOrder');
+         if (Array.isArray(v)) v.forEach(function (k) {
+           if (D.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k);
+         });
+       } catch (e) {}
+       D.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+       return out;
+     },
+     setTabOrder: function (a) { window.Store.set('tabOrder', a); },
      menuPrefs: function () {
        var out = {}, D = UI.DEFAULT_MENU_PREFS, k;
        for (k in D) if (Object.prototype.hasOwnProperty.call(D, k)) out[k] = D[k];
@@ -359,12 +376,34 @@
        });
      },
      /** 管理面板：逐项开关 + 恢复默认。返回 Promise<boolean> 表示是否改动过 */
-     menuManage: function (groups, title) {
+     menuManage: function (groups, title, opts) {
        return new Promise(function (resolve) {
+         opts = opts || {};
          var prefs = UI.menuPrefs(), changed = false;
+         var tabs = opts.tabs || [], order = UI.tabOrder();
+         var byKey = {}; tabs.forEach(function (t) { byKey[t.key] = t; });
          function on(it) { var v = prefs[it.key]; return !(v === false || v === 0 || v === '0'); }
-             var html = '<div class="mg-manage-note">' + U.esc(window.I18n.t('关掉的入口不会消失，只是从「更多」菜单里收起来；随时可以再打开。')) +
+         function tabOn(k) { var v = prefs['tab_' + k]; return !(v === false || v === 0 || v === '0'); }
+         /* 标签栏顺序组：点整行切显隐，点 ↑↓ 换位置，即时重排 DOM。
+            「更多」不在这里 —— 它是管理入口本身，藏了就再也进不来改回来。 */
+         var tabSec = tabs.length ?
+           '<div class="ap-group"><div class="ap-title">' + U.esc(window.I18n.t('标签栏顺序')) + '</div>' +
+             '<div class="mg-manage-note">' +
+               U.esc(window.I18n.t('点箭头调整顺序，点整行开关显示或隐藏；默认就是现在这个顺序。')) +
+               U.esc(window.I18n.t('「更多」固定在最后，不参与排序与隐藏。')) + '</div>' +
+             '<div class="set-group" id="mg-tabs">' + order.map(function (k, idx) {
+               var it = byKey[k]; if (!it) return '';
+               var onv = tabOn(k);
+               return '<div class="set-row mg-tab-row" data-tk="' + U.esc(k) + '" data-on="' + (onv ? '1' : '0') + '">' +
+                 '<span class="k">' + U.esc(it.label) + '<span class="set-sub">#' + (idx + 1) + '</span></span>' +
+                 '<span class="switch' + (onv ? ' on' : '') + '"><span class="knob"></span></span>' +
+                 '<button type="button" class="mg-mv" data-mv="up"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
+                 '<button type="button" class="mg-mv" data-mv="down"' + (idx === order.length - 1 ? ' disabled' : '') + '>↓</button>' +
+                 '</div>';
+             }).join('') + '</div></div>' : '';
+         var html = '<div class="mg-manage-note">' + U.esc(window.I18n.t('关掉的入口不会消失，只是从「更多」菜单里收起来；随时可以再打开。')) +
         U.esc(window.I18n.t('默认收起了 5 个需要额外权限的入口，在下面打开即可。')) + '</div>' +
+           tabSec +
            (groups || []).map(function (g) {
              return '<div class="ap-group"><div class="ap-title">' + U.esc(g.label) + '</div><div class="set-group">' +
                (g.items || []).filter(function (it) { return !it.sep; }).map(function (it) {
@@ -387,8 +426,46 @@
                  prefs[k] = now; window.Store.set('menuPrefs', prefs); changed = true;
                };
              });
+             var box = UI.$('#mg-tabs', root);
+             if (box) {
+               function refresh() {
+                 var rows = UI.$$('.mg-tab-row', box);
+                 rows.forEach(function (row, i) {
+                   var sub = row.querySelector('.set-sub'); if (sub) sub.textContent = '#' + (i + 1);
+                   var up = row.querySelector('[data-mv="up"]'), dn = row.querySelector('[data-mv="down"]');
+                   if (up) up.disabled = (i === 0);
+                   if (dn) dn.disabled = (i === rows.length - 1);
+                 });
+               }
+               UI.$$('.mg-tab-row', box).forEach(function (row) {
+                 row.onclick = function (e) {
+                   if (e && e.target && e.target.closest && e.target.closest('.mg-mv')) return;
+                   var k = row.getAttribute('data-tk'), now = row.getAttribute('data-on') !== '1';
+                   row.setAttribute('data-on', now ? '1' : '0');
+                   var sw = row.querySelector('.switch'); if (sw) sw.classList.toggle('on', now);
+                   prefs['tab_' + k] = now; window.Store.set('menuPrefs', prefs); changed = true;
+                 };
+               });
+               UI.$$('.mg-mv', box).forEach(function (btn) {
+                 btn.onclick = function (e) {
+                   if (e && e.stopPropagation) e.stopPropagation();
+                   var row = btn.closest('.mg-tab-row'); if (!row || btn.disabled) return;
+                   var rows = UI.$$('.mg-tab-row', box), i = rows.indexOf(row);
+                   var j = btn.getAttribute('data-mv') === 'up' ? i - 1 : i + 1;
+                   if (j < 0 || j >= rows.length) return;
+                   if (j < i) box.insertBefore(row, rows[j]);
+                   else box.insertBefore(rows[j], row);
+                   var cur = UI.$$('.mg-tab-row', box).map(function (r) { return r.getAttribute('data-tk'); });
+                   UI.setTabOrder(cur); changed = true;
+                   refresh();
+                   try { UI.toast(window.I18n.t('顺序已更新')); } catch (err) {}
+                 };
+               });
+               refresh();
+             }
              UI.$('#mg-reset', root).onclick = function () {
-               window.Store.set('menuPrefs', {}); changed = true; close();
+               window.Store.set('menuPrefs', {}); UI.setTabOrder(UI.DEFAULT_TAB_ORDER.slice());
+               changed = true; close();
                UI.toast(window.I18n.t('已恢复默认'));
              };
            },
