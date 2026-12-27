@@ -387,6 +387,7 @@
          /* 标签栏顺序组：拖右侧三横杠手柄随手调顺序，点整行切显隐。
             「更多」不在这里 —— 它是管理入口本身，藏了就再也进不来改回来。
             拖拽走 touch + mouse 双路（Android WebView 的 touch 为主），
+            按住手柄那一行浮起并跟手移动，其它行按预测落点让位；
             不用 HTML5 drag&drop：那套在手机 WebView 上基本拖不动。 */
          var tabSec = tabs.length ?
            '<div class="ap-group"><div class="ap-title">' + U.esc(window.I18n.t('标签栏顺序')) + '</div>' +
@@ -445,12 +446,14 @@
                  };
                });
 
-               /* ---------- 拖拽排序 ----------
-                  手柄上 touch-action:none + touchmove preventDefault 挡住页面滚动；
-                  move 时按「其它行的中线」把拖动行实时插到新位置，松手才落盘。
-                  mouse 路是给桌面预览与 jsdom 验证用的，真机走 touch 路；
-                  touchstart 里 preventDefault 会挡掉 WebView 合成的 mouse 事件，不会双跑。 */
-               var dragRow = null, moved = false;
+               /* ---------- 拖拽排序：凸起 + 跟手 + 让位 ----------
+                  按住哪一枚手柄，那一行就浮起（描边/阴影/层级 + 手柄放大），
+                  transform 跟着手指 Y 走；其它行按预测落点平滑让位，
+                  松手才真正改 DOM 顺序并写 Store.tabOrder。
+                  不用 HTML5 drag&drop：手机 WebView 上那套基本拖不动；
+                  touchstart 里 preventDefault 会挡掉合成的 mouse 事件，不会双跑。 */
+               var dragRow = null, startY = 0, startTop = 0, rowH = 50,
+                   others = [], rects0 = [], target = 0, home = 0;
                function yOf(e) {
                  if (e.touches && e.touches.length) return e.touches[0].clientY;
                  if (e.changedTouches && e.changedTouches.length) return e.changedTouches[0].clientY;
@@ -470,35 +473,47 @@
                  document.removeEventListener('touchend', onEnd, false);
                  document.removeEventListener('touchcancel', onEnd, false);
                }
+               /* 让位：home 是拖动行原来的位置（= 它前面其它行的个数），
+                  target 是预测落点（要插到 others[target] 之前）。 */
+               function layout(t) {
+                 target = t;
+                 others.forEach(function (r, i) {
+                   var dy = 0;
+                   if (t > home && i >= home && i < t) dy = -rowH;
+                   else if (t < home && i >= t && i < home) dy = rowH;
+                   r.style.transform = dy ? 'translateY(' + dy + 'px)' : '';
+                 });
+               }
                function onMove(e) {
                  if (!dragRow) return;
                  try { if (e.cancelable) e.preventDefault(); } catch (err) {}
-                 var y = yOf(e);
-                 var rows = UI.$$('.mg-tab-row', box).filter(function (r) { return r !== dragRow; });
-                 for (var i = 0; i < rows.length; i++) {
-                   var rc = rows[i].getBoundingClientRect();
-                   if (y < rc.top + rc.height / 2) {
-                     if (rows[i].previousElementSibling !== dragRow) {
-                       box.insertBefore(dragRow, rows[i]); moved = true; refresh();
-                     }
-                     return;
-                   }
+                 var y = yOf(e), dy = y - startY;
+                 /* 浮起的那一行跟着手指走，不提前改 DOM */
+                 dragRow.style.transform = 'translateY(' + dy + 'px)';
+                 var center = startTop + rowH / 2 + dy;
+                 var t = others.length;
+                 for (var i = 0; i < others.length; i++) {
+                   if (center < rects0[i].top + rects0[i].height / 2) { t = i; break; }
                  }
-                 if (box.lastElementChild !== dragRow) { box.appendChild(dragRow); moved = true; refresh(); }
+                 if (t !== target) layout(t);
                }
                function onEnd() {
                  if (!dragRow) return;
                  rmDoc();
-                 dragRow.classList.remove('dragging');
+                 var row = dragRow, t = target;
+                 row.classList.remove('dragging');
                  box.classList.remove('mg-dragging');
+                 row.style.transform = '';
+                 others.forEach(function (r) { r.style.transform = ''; });
                  dragRow = null;
-                 if (moved) {
+                 if (t !== home) {
+                   if (t >= others.length) box.appendChild(row);
+                   else box.insertBefore(row, others[t]);
                    var cur = UI.$$('.mg-tab-row', box).map(function (r) { return r.getAttribute('data-tk'); });
                    UI.setTabOrder(cur); changed = true;
                    refresh();
                    try { UI.toast(window.I18n.t('顺序已更新')); } catch (err) {}
                  }
-                 moved = false;
                }
                function startDrag(h, e) {
                  if (!e) return;
@@ -506,8 +521,19 @@
                  try { if (e.cancelable) e.preventDefault(); } catch (err) {}
                  var row = h.closest ? h.closest('.mg-tab-row') : null;
                  if (!row || dragRow) return;
-                 dragRow = row; moved = false;
+                 var rows = UI.$$('.mg-tab-row', box);
+                 home = rows.indexOf(row);
+                 others = rows.filter(function (r) { return r !== row; });
+                 rects0 = others.map(function (r) {
+                   var c = r.getBoundingClientRect();
+                   return { top: c.top, height: c.height || 50 };
+                 });
+                 var rc = row.getBoundingClientRect();
+                 startTop = rc.top; rowH = rc.height || 50;
+                 startY = yOf(e); target = home;
+                 dragRow = row;
                  row.classList.add('dragging'); box.classList.add('mg-dragging');
+                 row.style.transform = 'translateY(0px)';
                  addDoc();
                }
                UI.$$('.mg-drag', box).forEach(function (h) {

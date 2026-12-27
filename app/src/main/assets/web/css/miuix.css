@@ -1225,6 +1225,28 @@ html[data-theme="dark"] #tabbar { border-top-color: var(--mx-line); }
 }
 .mg-drag svg { width: 16px; height: 16px; pointer-events: none; }
 .mg-drag:active { cursor: grabbing; background: var(--accent-subtle); color: var(--accent); }
-#mg-tabs .mg-tab-row.dragging { background: var(--accent-subtle); border-radius: var(--mx-r2, 12px); }
-#mg-tabs.mg-dragging .mg-tab-row:not(.dragging) { pointer-events: none; }
+/* 按住哪一枚手柄，那一行就凸起并跟手移动：抬升阴影 + 主色描边 + 层级，
+   手柄本身也放大一点；其它行用 transform 让位，拖动行不加过渡（要跟手）。 */
+#mg-tabs .mg-tab-row.dragging {
+  position: relative; z-index: 5;
+  background: var(--accent-subtle);
+  border-radius: var(--mx-r2, 12px);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .18), 0 0 0 1px var(--accent);
+  will-change: transform;
+  transition: none;
+}
+#mg-tabs .mg-tab-row.dragging .mg-drag {
+  transform: scale(1.12);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .16);
+}
+#mg-tabs.mg-dragging .mg-tab-row:not(.dragging) {
+  pointer-events: none;
+  transition: transform .14s cubic-bezier(.2, 0, 0, 1);
+}
+html[data-motion="off"] #mg-tabs.mg-dragging .mg-tab-row:not(.dragging) { transition: none; }
 html[data-theme="dark"] .mg-drag { background: var(--canvas-inset); }
+html[data-theme="dark"] #mg-tabs .mg-tab-row.dragging {
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .6), 0 0 0 1px var(--accent);
+}
