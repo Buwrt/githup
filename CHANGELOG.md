@@ -261,6 +261,18 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
   不新增磨砂与渐变；主体与整体算法未动。
 - 验证：jsdom 管理面板 19 项 + 顺序/显隐组合 12 项 + 第 18 节 26 项回归全过，
   Chromium 浅/深管理面板渲染冒烟通过。
+- **标签栏顺序改三横杠拖拽（第 21 节）**：去掉 ↑↓ 两枚箭头，
+  每行右侧换成一枚三横杠手柄，按住拖到哪就排到哪，不再一格一格点。
+  · 走 `touch` + `mouse` 双路（真机 WebView 以 touch 为主），不用 HTML5
+    drag&drop —— 那套在手机 WebView 上基本拖不动；
+  · 手柄 `touch-action:none` + `touchmove` preventDefault 挡住页面滚动；
+    move 时按其它行中线实时插位、即时刷新 # 序号，松手才写 `Store.tabOrder`；
+  · 拖动手柄不会误切显隐，点整行仍切显示/隐藏；原地按下松手不写盘；
+  · 默认顺序、恢复默认、「更多」固定在最后、`TAB_KEYS` 与路由校验全部不变。
+- 只改 `js/ui.js`、`css/miuix.css` 第 21 节、`js/i18n-strings.js` 词条；
+  规则 314 → 316（全站 1006 条），不新增磨砂与渐变；主体与整体算法未动。
+- 验证：jsdom 拖拽 25 项（mouse 路 / touch 路 / 原地不写盘 / 显隐 / 恢复默认）、
+  第 18 节 26 项回归、Chromium 浅/深面板渲染冒烟全过。
 
 ---
 

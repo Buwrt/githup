@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1428867,
-  "sha256": "aa1aded5b156c432fc96e926c6e2dd043eb8e0b5f83bd112b0b1959c93c6a1b7",
-  "src_sha256": "0918f1b96ea437128d359226000f96737e6552f098dee2f1a4c0212e7e9a0af7",
-  "notes": "githup v1.2.21（同版本换包）；仓库页「代码 / 议题 / 拉取请求 / Actions / 发布」现在能在「更多 → 管理入口 → 标签栏顺序」里调顺序、逐项显示或隐藏。默认顺序就是原来的顺序；顺序存 Store.tabOrder（去重/补齐/丢弃陌生 key），显隐复用 menuPrefs 的 tab_<key> 前缀，不和菜单项撞名；「更多」固定在最后，不参与排序与隐藏，避免把自己藏了进不来改回来。管理面板点 ↑↓ 即时重排 DOM 与序号，点整行切开关，恢复默认同时清两份偏好；改动后清页面缓存并重画当前页当场生效。只动 ui.js / page-repo.js / miuix.css 第 21 节 / i18n-strings.js 四条词条，不新增文件/入口/类名，主体与整体算法未改；规则 307 → 314（全站 1004 条），不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1429611,
+  "sha256": "54ce7c95b3e380c203055d335498eacad9ceedfa991bb847b16816566620c65b",
+  "src_sha256": "1bdaa00bf45a2a5f2692ce4b4b160a65a21b093fe155500713d69a7350e269be",
+  "notes": "githup v1.2.21（同版本换包）；「更多 → 管理入口 → 标签栏顺序」把上下箭头换成右侧三横杠拖拽手柄，按住即可随意拖到任意位置。拖拽走 touch + mouse 双路：手柄 touch-action:none、touchmove 防滚页，按其它行中线实时插位并重排 # 序号，松手才写 Store.tabOrder；不用 HTML5 drag&drop（手机 WebView 上拖不动）。点整行切显隐、恢复默认、更多固定在最后、TAB_KEYS 与路由校验全部不变。只动 ui.js / miuix.css 第 21 节 / i18n-strings.js 词条，不新增文件/入口/类名，主体与整体算法未改；规则 314 → 316（全站 1006 条），不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

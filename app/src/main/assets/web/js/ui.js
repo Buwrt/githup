@@ -384,12 +384,14 @@
          var byKey = {}; tabs.forEach(function (t) { byKey[t.key] = t; });
          function on(it) { var v = prefs[it.key]; return !(v === false || v === 0 || v === '0'); }
          function tabOn(k) { var v = prefs['tab_' + k]; return !(v === false || v === 0 || v === '0'); }
-         /* 标签栏顺序组：点整行切显隐，点 ↑↓ 换位置，即时重排 DOM。
-            「更多」不在这里 —— 它是管理入口本身，藏了就再也进不来改回来。 */
+         /* 标签栏顺序组：拖右侧三横杠手柄随手调顺序，点整行切显隐。
+            「更多」不在这里 —— 它是管理入口本身，藏了就再也进不来改回来。
+            拖拽走 touch + mouse 双路（Android WebView 的 touch 为主），
+            不用 HTML5 drag&drop：那套在手机 WebView 上基本拖不动。 */
          var tabSec = tabs.length ?
            '<div class="ap-group"><div class="ap-title">' + U.esc(window.I18n.t('标签栏顺序')) + '</div>' +
              '<div class="mg-manage-note">' +
-               U.esc(window.I18n.t('点箭头调整顺序，点整行开关显示或隐藏；默认就是现在这个顺序。')) +
+               U.esc(window.I18n.t('拖动右侧三横杠调整顺序，点整行开关显示或隐藏；默认就是现在这个顺序。')) +
                U.esc(window.I18n.t('「更多」固定在最后，不参与排序与隐藏。')) + '</div>' +
              '<div class="set-group" id="mg-tabs">' + order.map(function (k, idx) {
                var it = byKey[k]; if (!it) return '';
@@ -397,8 +399,8 @@
                return '<div class="set-row mg-tab-row" data-tk="' + U.esc(k) + '" data-on="' + (onv ? '1' : '0') + '">' +
                  '<span class="k">' + U.esc(it.label) + '<span class="set-sub">#' + (idx + 1) + '</span></span>' +
                  '<span class="switch' + (onv ? ' on' : '') + '"><span class="knob"></span></span>' +
-                 '<button type="button" class="mg-mv" data-mv="up"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
-                 '<button type="button" class="mg-mv" data-mv="down"' + (idx === order.length - 1 ? ' disabled' : '') + '>↓</button>' +
+                 '<button type="button" class="mg-drag" data-drag="1" aria-label="' +
+                   U.esc(window.I18n.t('拖动排序')) + '">' + window.icon('three-bars', 16) + '</button>' +
                  '</div>';
              }).join('') + '</div></div>' : '';
          var html = '<div class="mg-manage-note">' + U.esc(window.I18n.t('关掉的入口不会消失，只是从「更多」菜单里收起来；随时可以再打开。')) +
@@ -429,37 +431,89 @@
              var box = UI.$('#mg-tabs', root);
              if (box) {
                function refresh() {
-                 var rows = UI.$$('.mg-tab-row', box);
-                 rows.forEach(function (row, i) {
+                 UI.$$('.mg-tab-row', box).forEach(function (row, i) {
                    var sub = row.querySelector('.set-sub'); if (sub) sub.textContent = '#' + (i + 1);
-                   var up = row.querySelector('[data-mv="up"]'), dn = row.querySelector('[data-mv="down"]');
-                   if (up) up.disabled = (i === 0);
-                   if (dn) dn.disabled = (i === rows.length - 1);
                  });
                }
                UI.$$('.mg-tab-row', box).forEach(function (row) {
                  row.onclick = function (e) {
-                   if (e && e.target && e.target.closest && e.target.closest('.mg-mv')) return;
+                   if (e && e.target && e.target.closest && e.target.closest('.mg-drag')) return;
                    var k = row.getAttribute('data-tk'), now = row.getAttribute('data-on') !== '1';
                    row.setAttribute('data-on', now ? '1' : '0');
                    var sw = row.querySelector('.switch'); if (sw) sw.classList.toggle('on', now);
                    prefs['tab_' + k] = now; window.Store.set('menuPrefs', prefs); changed = true;
                  };
                });
-               UI.$$('.mg-mv', box).forEach(function (btn) {
-                 btn.onclick = function (e) {
-                   if (e && e.stopPropagation) e.stopPropagation();
-                   var row = btn.closest('.mg-tab-row'); if (!row || btn.disabled) return;
-                   var rows = UI.$$('.mg-tab-row', box), i = rows.indexOf(row);
-                   var j = btn.getAttribute('data-mv') === 'up' ? i - 1 : i + 1;
-                   if (j < 0 || j >= rows.length) return;
-                   if (j < i) box.insertBefore(row, rows[j]);
-                   else box.insertBefore(rows[j], row);
+
+               /* ---------- 拖拽排序 ----------
+                  手柄上 touch-action:none + touchmove preventDefault 挡住页面滚动；
+                  move 时按「其它行的中线」把拖动行实时插到新位置，松手才落盘。
+                  mouse 路是给桌面预览与 jsdom 验证用的，真机走 touch 路；
+                  touchstart 里 preventDefault 会挡掉 WebView 合成的 mouse 事件，不会双跑。 */
+               var dragRow = null, moved = false;
+               function yOf(e) {
+                 if (e.touches && e.touches.length) return e.touches[0].clientY;
+                 if (e.changedTouches && e.changedTouches.length) return e.changedTouches[0].clientY;
+                 return e.clientY;
+               }
+               function addDoc() {
+                 document.addEventListener('mousemove', onMove, false);
+                 document.addEventListener('mouseup', onEnd, false);
+                 document.addEventListener('touchmove', onMove, { passive: false });
+                 document.addEventListener('touchend', onEnd, false);
+                 document.addEventListener('touchcancel', onEnd, false);
+               }
+               function rmDoc() {
+                 document.removeEventListener('mousemove', onMove, false);
+                 document.removeEventListener('mouseup', onEnd, false);
+                 document.removeEventListener('touchmove', onMove, { passive: false });
+                 document.removeEventListener('touchend', onEnd, false);
+                 document.removeEventListener('touchcancel', onEnd, false);
+               }
+               function onMove(e) {
+                 if (!dragRow) return;
+                 try { if (e.cancelable) e.preventDefault(); } catch (err) {}
+                 var y = yOf(e);
+                 var rows = UI.$$('.mg-tab-row', box).filter(function (r) { return r !== dragRow; });
+                 for (var i = 0; i < rows.length; i++) {
+                   var rc = rows[i].getBoundingClientRect();
+                   if (y < rc.top + rc.height / 2) {
+                     if (rows[i].previousElementSibling !== dragRow) {
+                       box.insertBefore(dragRow, rows[i]); moved = true; refresh();
+                     }
+                     return;
+                   }
+                 }
+                 if (box.lastElementChild !== dragRow) { box.appendChild(dragRow); moved = true; refresh(); }
+               }
+               function onEnd() {
+                 if (!dragRow) return;
+                 rmDoc();
+                 dragRow.classList.remove('dragging');
+                 box.classList.remove('mg-dragging');
+                 dragRow = null;
+                 if (moved) {
                    var cur = UI.$$('.mg-tab-row', box).map(function (r) { return r.getAttribute('data-tk'); });
                    UI.setTabOrder(cur); changed = true;
                    refresh();
                    try { UI.toast(window.I18n.t('顺序已更新')); } catch (err) {}
-                 };
+                 }
+                 moved = false;
+               }
+               function startDrag(h, e) {
+                 if (!e) return;
+                 if (e.stopPropagation) e.stopPropagation();
+                 try { if (e.cancelable) e.preventDefault(); } catch (err) {}
+                 var row = h.closest ? h.closest('.mg-tab-row') : null;
+                 if (!row || dragRow) return;
+                 dragRow = row; moved = false;
+                 row.classList.add('dragging'); box.classList.add('mg-dragging');
+                 addDoc();
+               }
+               UI.$$('.mg-drag', box).forEach(function (h) {
+                 h.onclick = function (e) { if (e && e.stopPropagation) e.stopPropagation(); };
+                 h.addEventListener('mousedown', function (e) { startDrag(h, e); });
+                 h.addEventListener('touchstart', function (e) { startDrag(h, e); }, { passive: false });
                });
                refresh();
              }

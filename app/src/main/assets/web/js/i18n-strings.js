@@ -2362,8 +2362,9 @@
     "当前版本不支持": "Not supported in this version",
     "默认收起了 5 个需要额外权限的入口，在下面打开即可。": "Five entries needing extra permissions are hidden by default; turn them on below.",
   "标签栏顺序": "Tab bar order",
-  "点箭头调整顺序，点整行开关显示或隐藏；默认就是现在这个顺序。": "Use the arrows to reorder, tap a row to show or hide it; the default is the current order.",
+  "拖动右侧三横杠调整顺序，点整行开关显示或隐藏；默认就是现在这个顺序。": "Drag the handle on the right to reorder, tap a row to show or hide it; the default is the current order.",
   "「更多」固定在最后，不参与排序与隐藏。": "More stays last and cannot be reordered or hidden.",
+  "拖动排序": "Drag to reorder",
   };
   window.I18N_STRINGS = S;
 })();
