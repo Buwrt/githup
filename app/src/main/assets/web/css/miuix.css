@@ -1305,3 +1305,12 @@ html[data-theme="dark"] .mt-clear { background: var(--canvas-inset); }
 .mt-chip-tag { background: var(--accent-subtle); color: var(--accent); }
 .mt-opt .opt-ico { flex: none; }
 html[data-theme="dark"] .mt-chip { background: var(--canvas-inset); }
+
+
+/* ---------- 24. 应用库搜索栏（复用「搜索」页 .search-bar 结构） ----------
+   与 page-home.js 的搜索框同一套：输入框 + 清除按钮 + 搜索按钮，
+   显隐由 JS 跟手切。这里只把它从吸顶工具栏改成页内普通一行。
+   不新增磨砂、不新增渐变。 */
+.lib-search { position: static; background: none; border-bottom: 0; padding: 12px 12px 0; }
+.lib-search .search-input { border-radius: var(--mx-r2, 12px); }
+.lib-search > .btn { border-radius: var(--mx-r2, 12px); }

@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1444879,
-  "sha256": "3ea06388bb62c211c3bec43cfe9c17cb1dbea3f700f9093aadebffe380b24b89",
-  "src_sha256": "a47c7b897e83d3a06ba3d58c52ce986b89fa573609307c39f797d0ee575922a7",
-  "notes": "githup v1.2.21（同版本换包）；修应用库「搜索应用」还没写完就开始：原 oninput 每敲一个字就整页 render()（libSync 对账 + autoRun + host.innerHTML 重建输入框导致失焦、光标归零、键盘闪，列表按半截关键字过滤成空白）。现在输入框 DOM 常驻，列表独立成 #lib-body；停 350ms 或按「搜索/回车」才应用，清空立即恢复全量，无匹配给出空态；全程只重绘列表区，焦点/光标/软键盘状态保留，也不再每次输入触发对账与自动识别。折叠分组同样只重绘列表区。只改 js/page-library.js 一个文件；整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）未改；后端仓库目录、识别引擎、轻量扫描、HyperOS 视觉各节全部保留。规则 351 条（全站 1041 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1445895,
+  "sha256": "7135f4db77631417a3fa22f23135ce1937c48de4d48cc5997e4308494fcb287d",
+  "src_sha256": "3cb123475dbc5672682bfccec6892324ea3aa34b407950b0769bf2ffe214004f",
+  "notes": "githup v1.2.21（同版本换包）；应用库「搜索应用」框改成「搜索」页（page-home.js）同款算法，修手写输入没写完就自动搜索：输入时只更新清除/搜索按钮显隐，不立即过滤、不重建输入框节点；900ms 防抖 + 至少 3 个字才自动提交；组合输入（手写/拼音）期间完全不提交，compositionend 后补一次防抖；回车或「搜索」按钮随时主动提交任意长度，清空按钮只清不搜。焦点在输入框时 render() 只换 #lib-body 结果区，输入框节点、光标与 IME 状态一律不动，排序/折叠/自动识别回灌等路径同样生效。新增 CSS 第 24 节复用 .search-bar 结构；整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）未改，后端仓库目录检索、拖拽凸起跟手、代码字号、附件上传入口全部保留。规则 351 → 354（全站 1044 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }
