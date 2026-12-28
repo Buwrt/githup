@@ -1125,10 +1125,16 @@
    * 不碰下载 / 分享 / 校验 / 更新任何一条既有链路。
    * ============================================================ */
   var RepoImage = (function () {
-    var MAX_KEEP = 12;                 // 内存里最多留 12 张
-    var MAX_CHARS = 6 * 1024 * 1024;  // base64 总字符上限，别把 WebView 撑爆
-    var PREFETCH_MAX = 8;             // 一个目录最多预取 8 张
-    var MAX_SINGLE = 2 * 1024 * 1024;// 单张超过 2MB 不预取，点开时再拉
+    /* 目录里有几张图就缓存几张：不再按「前 8 张」截断。
+       NIX769/githup-miuix 的 preview/ 有 50 张截图，内存要能一整个目录装下，
+       点最后一张也该和第一张一样是零网络瞬间出图。 */
+    var MAX_KEEP = 64;                 // 内存 LRU 上限（覆盖 50 张的目录）
+    var MAX_CHARS = 32 * 1024 * 1024;  // base64 总字符上限 ≈ 24MB 原图
+    var PREFETCH_HARD_CAP = 200;       // 异常目录兜底，正常目录全量
+    var PREFETCH_ANON_CAP = 8;         // 未登录时防匿名 60 次/小时限流
+    var PREFETCH_CONCURRENCY = 3;      // 低并发，别一口气打几十个请求撞次级限流
+    var DISK_BATCH = 8;                // 对齐 Java ImageProxy.PREFETCH_LIMIT
+    var MAX_SINGLE = 2 * 1024 * 1024;  // 单张超过 2MB 不预取，点开时再拉
     var cache = Object.create(null);  // key -> { uri, chars, mime, size, at }
     var inflight = Object.create(null); // key -> Promise<uri>
     var chars = 0;
@@ -1227,7 +1233,12 @@
       if (!entries || !entries.length) return;
       var full = repo.full_name;
       var picks = [];
-      for (var i = 0; i < entries.length && picks.length < PREFETCH_MAX; i++) {
+      /* 未登录且没令牌时才限量：/contents 一张图一次请求，匿名 60 次/小时，
+         一口气拉 50 张会把配额吃光，后面连列表都 403。登录态下一张不少。 */
+      var tok = (window.API && window.API.getToken) ? window.API.getToken() : '';
+      var anon = !(window.Session && window.Session.isLogin) && !tok;
+      var cap = anon ? PREFETCH_ANON_CAP : PREFETCH_HARD_CAP;
+      for (var i = 0; i < entries.length && picks.length < cap; i++) {
         var e = entries[i];
         if (!e || e.type !== 'file' || !isImage(e.name) || (e.size || 0) > MAX_SINGLE) continue;
         var p = String(e.path || e.name || '');
@@ -1235,28 +1246,43 @@
         picks.push({ path: p, name: e.name, size: e.size || 0 });
       }
       if (!picks.length) return;
-      /* 磁盘缓存也填一份：README / 议题里若引用同一张图，快车道能直接命中 */
+      /* 磁盘缓存也填一份：README / 议题里若引用同一张图，快车道能直接命中。
+         Java 侧单次只收 PREFETCH_LIMIT=8 个，所以按 8 一批全量喂完，
+         间隔对齐它自己的 1200ms 让路，不在后台堆成一坨。 */
+      var rawUrls = picks.map(function (x) {
+        return 'https://raw.githubusercontent.com/' + full + '/' +
+          encodeURIComponent(ref) + '/' + encodePath(x.path);
+      });
       try {
         if (window.NativeBridge && window.NativeBridge.prefetchImages) {
-          window.NativeBridge.prefetchImages(JSON.stringify(picks.map(function (x) {
-            return 'https://raw.githubusercontent.com/' + full + '/' +
-              encodeURIComponent(ref) + '/' + encodePath(x.path);
-          })));
+          for (var b = 0; b < rawUrls.length; b += DISK_BATCH) {
+            (function (part, delay) {
+              setTimeout(function () {
+                try { window.NativeBridge.prefetchImages(JSON.stringify(part)); } catch (e2) {
+    try{window.__diagJs&&window.__diagJs("page-repo.js",e2)}catch(__diagIgnored){} }
+              }, delay);
+            })(rawUrls.slice(b, b + DISK_BATCH), 400 + (b / DISK_BATCH) * 1500);
+          }
         }
       } catch (e) {
     try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
-      /* 让首屏列表先画完再动，别和它抢主线程 */
+      /* 让首屏列表先画完再动，随后低并发把整目录灌进内存。 */
       setTimeout(function () {
-        var i2 = 0;
-        function step() {
-          if (i2 >= picks.length) return;
-          var x = picks[i2++];
-          var k = key(full, ref, x.path);
-          if (get(k)) return step();
-          load(repo, ref, x.path).promise.then(function () { paintThumb(k); },
-            function () {}).then(function () { setTimeout(step, 60); });
+        var i2 = 0, active = 0;
+        function done() { active--; pump(); }
+        function pump() {
+          while (active < PREFETCH_CONCURRENCY && i2 < picks.length) {
+            var x = picks[i2++];
+            var k = key(full, ref, x.path);
+            if (get(k)) continue;                 // 已在内存里，跳过
+            active++;
+            (function (kk, path) {
+              load(repo, ref, path).promise.then(function () { paintThumb(kk); },
+                function () {}).then(done);
+            })(k, x.path);
+          }
         }
-        step();
+        pump();
       }, 400);
     }
 
