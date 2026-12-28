@@ -24,7 +24,8 @@
     items: [],
     query: '',
     sort: window.Store ? window.Store.get('lib_sort', 'updates') : 'updates',
-    expanded: { pending: true, updates: true, idle: true }
+    expanded: { pending: true, updates: true, idle: true },
+    qTimer: 0
   };
 
   function has() {
@@ -1104,6 +1105,74 @@
     });
   }
 
+  /* ============================================================
+   * 应用库搜索：输入时不整页重绘
+   *
+   * 以前 oninput 直接 render() —— 每敲一个字就 libSync 对账一次、
+   * autoRun 一轮、host.innerHTML 把输入框自己重建（失焦、光标归零、
+   * 软键盘闪一下），列表还立刻按半截关键字过滤成空白。
+   * 现在：输入框 DOM 常驻，只重绘 #lib-body；停 350ms 或按回车才搜。
+   * ============================================================ */
+
+  function listHtml(items) {
+    items = items || [];
+    if (!items.length) {
+      return UI.empty('package', window.I18n.t("应用库还是空的"),
+        window.I18n.t("点右上角 ➕ 加入本机已装的应用，开始跟踪它的更新"));
+    }
+    var q = (CTX.query || '').trim().toLowerCase();
+    var all = !q ? items : items.filter(function (it) {
+      return String((it.app_name || '') + ' ' + (it.owner || '') + '/' + (it.repo || '') + ' ' + (it.pkg || ''))
+        .toLowerCase().indexOf(q) >= 0;
+    });
+    if (!all.length) return UI.empty('search', window.I18n.t("没有匹配的应用"));
+    var pend = sortList(all.filter(function (it) { return it.pending; }));
+    var upd = sortList(all.filter(function (it) { return it.hasUpdate && !it.pending; }));
+    var idle = sortList(all.filter(function (it) { return !it.hasUpdate && !it.pending; }));
+    return section(window.I18n.t("待安装"), 'pending', pend)
+      + section(window.I18n.t("有更新"), 'updates', upd)
+      + section(window.I18n.t('已是最新'), 'idle', idle);
+  }
+
+  /** 只绑列表里的分组头与行按钮，不碰输入框。 */
+  function bindList(items) {
+    items = items || [];
+    var host = document.getElementById('view');
+    if (!host) return;
+    UI.$$('.lib-sec', host).forEach(function (sec) {
+      sec.onclick = function () {
+        var k = sec.getAttribute('data-sec');
+        CTX.expanded[k] = CTX.expanded[k] === false;
+        paintList();
+      };
+    });
+    UI.$$('.lib-row', host).forEach(function (row) {
+      var pkg = row.getAttribute('data-pkg');
+      var it = null;
+      for (var i = 0; i < items.length; i++) if (items[i].pkg === pkg) { it = items[i]; break; }
+      if (!it) return;
+      UI.$$('[data-act]', row).forEach(function (b) {
+        b.onclick = function () {
+          var a = b.getAttribute('data-act');
+          if (a === 'update') doUpdate(it);
+          else if (a === 'install') doInstallPending(it);
+          else if (a === 'open') doOpen(it);
+          else if (a === 'uninstall') doUninstall(it);
+          else if (a === 'menu') openSettings(it);
+        };
+      });
+    });
+  }
+
+  /** 只换列表区，输入框的焦点、光标、软键盘状态全部保留。 */
+  function paintList() {
+    var host = document.getElementById('view');
+    var body = host && host.querySelector('#lib-body');
+    if (!body) return;
+    body.innerHTML = listHtml(CTX.items);
+    bindList(CTX.items);
+  }
+
   function render() {
     var host = document.getElementById('view');
     if (!has()) {
@@ -1130,31 +1199,16 @@
 
     return load().then(function (items) {
       CTX.items = items;
-      var q = (CTX.query || '').trim().toLowerCase();
-      var all = !q ? items : items.filter(function (it) {
-        return String((it.app_name || '') + ' ' + (it.owner || '') + '/' + (it.repo || '')).toLowerCase().indexOf(q) >= 0;
-      });
 
       // 重名统计：同名应用靠包名区分，副标题据此切换
       var nc = Object.create(null);
       items.forEach(function (it) { var n = it.app_name || it.pkg; nc[n] = (nc[n] || 0) + 1; });
       CTX.dupNames = nc;
 
-      var pend = sortList(all.filter(function (it) { return it.pending; }));
-      var upd = sortList(all.filter(function (it) { return it.hasUpdate && !it.pending; }));
-      var idle = sortList(all.filter(function (it) { return !it.hasUpdate && !it.pending; }));
-
       var html = '<div style="padding:12px;display:flex;flex-direction:column;gap:10px">' +
-        '<div class="field"><input class="input" id="lib-q" placeholder="' + window.I18n.t("搜索应用") + '" value="' + U.esc(CTX.query) + '"></div>';
-
-      if (!items.length) {
-        html += UI.empty('package', window.I18n.t("应用库还是空的"), window.I18n.t("点右上角 ➕ 加入本机已装的应用，开始跟踪它的更新"));
-      } else {
-        html += section(window.I18n.t("待安装"), 'pending', pend)
-          + section(window.I18n.t("有更新"), 'updates', upd)
-          + section(window.I18n.t('已是最新'), 'idle', idle);
-      }
-      html += '</div>';
+        '<div class="field"><input class="input" id="lib-q" type="search" enterkeyhint="search" placeholder="' +
+        window.I18n.t("搜索应用") + '" value="' + U.esc(CTX.query) + '"></div>' +
+        '<div id="lib-body">' + listHtml(items) + '</div></div>';
       host.innerHTML = html;
 
       window.App.setActions([
@@ -1223,33 +1277,30 @@
         }
       ]);
 
+      /* 输入不立刻搜：停 350ms 或按「搜索/回车」才应用，清空则立即恢复全量。
+         全程只重绘 #lib-body，输入框本身不被替换 —— 焦点、光标、键盘都不丢。 */
       var qEl = host.querySelector('#lib-q');
-      if (qEl) qEl.oninput = function () { CTX.query = qEl.value; render(); };
-
-      UI.$$('.lib-sec', host).forEach(function (sec) {
-        sec.onclick = function () {
-          var k = sec.getAttribute('data-sec');
-          CTX.expanded[k] = CTX.expanded[k] === false;
-          render();
+      if (qEl) {
+        var applyQuery = function () {
+          CTX.qTimer = 0;
+          CTX.query = qEl.value;
+          paintList();
         };
-      });
+        qEl.oninput = function () {
+          if (CTX.qTimer) clearTimeout(CTX.qTimer);
+          if (!qEl.value) { applyQuery(); return; }   // 清空立即恢复
+          CTX.qTimer = setTimeout(applyQuery, 350);
+        };
+        qEl.onkeydown = function (e) {
+          if (e && (e.key === 'Enter' || e.keyCode === 13)) {
+            if (CTX.qTimer) clearTimeout(CTX.qTimer);
+            applyQuery();
+            try { qEl.blur(); } catch (err) {}
+          }
+        };
+      }
 
-      UI.$$('.lib-row', host).forEach(function (row) {
-        var pkg = row.getAttribute('data-pkg');
-        var it = null;
-        for (var i = 0; i < items.length; i++) if (items[i].pkg === pkg) { it = items[i]; break; }
-        if (!it) return;
-        UI.$$('[data-act]', row).forEach(function (b) {
-          b.onclick = function () {
-            var a = b.getAttribute('data-act');
-            if (a === 'update') doUpdate(it);
-            else if (a === 'install') doInstallPending(it);
-            else if (a === 'open') doOpen(it);
-            else if (a === 'uninstall') doUninstall(it);
-            else if (a === 'menu') openSettings(it);
-          };
-        });
-      });
+      bindList(items);
     });
   }
 

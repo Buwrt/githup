@@ -15,55 +15,52 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`b7728e93f95eb840cb22b73c6b453c40aa9c61efa54a1d1ffe009cfce22e50a5`
-- APK 大小：`1444215` B
-- 源码指纹 `src_sha256`：`b829cd0a1a5589c91d69a5046d8d7519a5274944bab5f9d6f495af60111517e0`
+- APK SHA-256：`3ea06388bb62c211c3bec43cfe9c17cb1dbea3f700f9093aadebffe380b24b89`
+- APK 大小：`1444879` B
+- 源码指纹 `src_sha256`：`a47c7b897e83d3a06ba3d58c52ce986b89fa573609307c39f797d0ee575922a7`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**「为 X 搜索仓库」改后端仓库目录 + 修应用库卡顿（第 23 节）**
+**修「搜索应用」还没写完就开始（输入防抖 + 局部重绘）**
 
 ### 需求
 
-他问的是「后端仓库目录」，我问的是「识别接口 + GitHub 按名字搜」，
-两条路根本不是一回事；要跟 GitApps 一样，并修好应用库特别卡。
+应用库界面的搜索框，还没写完就直接开始搜 / 整页重绘。
+
+### 根因
+
+`qEl.oninput` 直接调 `render()`：每敲一个字就 `libSync()` 对账、
+`LibMatch.autoRun()` 一轮，并 `host.innerHTML` 把输入框自己重建 ——
+失焦、光标归零、软键盘闪一下；列表还按半截关键字过滤成空白。
 
 ### 改法
 
-- `js/lib-match.js`：新增目录层 `catalogSearch(query, offset)`，
-  `GET https://api.github-store.org/v1/search?q=&platform=android&limit=30&offset=0`；
-  `parseBackendRepo` 对齐上游 `_parseBackendRepo`（fullName / owner.avatarUrl /
-  stargazersCount / downloadCount / latestReleaseTag / language / hasInstallersAndroid）；
-  `catalogCandidates` 把目录项套进原有本地算分，`linkCatalog` 点选即关联；
-  目录不可达才 `githubSearchPage` 降级并合并名称精确命中；
-- `js/page-library.js`：弹层初始与搜索框改走 `doCatalog()`，状态行
-  「找到 N 个仓库，点选即关联 · backend」，卡片显示头像/★/↓/tag/语言/可信度；
-  「重新识别」才走 external-match 匿名裁决，两条路不再混；
-- `AppLibrary.java`：scan() 回到轻量字段，新增 `scanFeatures(pkgsJson)`
-  只对 ≤25 个目标包名算签名指纹/installerKind/manifestHint/lastUpdateTime；
-- `JsBridge.java`：新增 `libScanLite()` / `libScanFeatures()`；
-- `lib-match.js` 的 autoRun 用 libScanLite + `setTimeout(0)` 首帧后执行，
-  recognize 每批先 `withFeatures(batch)` 补特征，10 分钟节流不变；
-- `css/miuix.css` 第 23 节、`i18n-strings.js` 3 条词条。
+- 抽出 `listHtml(items)` / `bindList(items)` / `paintList()`；
+  列表独立成 `<div id="lib-body">`，输入框 DOM 常驻；
+- `oninput` 只启 350ms 防抖计时器，停下才 `CTX.query = ...; paintList()`；
+- 清空立即恢复全量；按「搜索/回车」立即应用并 `blur()`；
+  输入框加 `type="search"` + `enterkeyhint="search"`；
+- 无匹配显示「没有匹配的应用」空态；过滤字段补上包名；
+- 折叠分组改走 `paintList()`，同样不重建输入框。
 
 ### 主体与整体算法
 
 下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、
 Release 窗口与多信号裁决、TAB_KEYS / 路由 / 台账字段全部不变；
-第 16/17/18/19/20/21/22 节能力、默认 5 关 12 开、页签横向滚动、
-凸起跟手拖拽、代码字号、附件上传入口全部保留。
+第 16/17/18/19/20/21/22/23 节能力、后端仓库目录、识别引擎、
+轻量扫描、默认 5 关 12 开、页签横向滚动、凸起跟手拖拽全部保留。
 
 ### 性能
 
-规则 343 → 351，全站 1041 条；guard 42 条；不新增 `backdrop-filter`、渐变；
-进页面不再同步全量算指纹，指纹按批 ≤25 个取。
+只改 `js/page-library.js`；规则 351 条（全站 1041 条），guard 42 条；
+不新增磨砂与渐变；输入期间零对账、零整页重绘。
 
 ### 验证
 
-目录层 38 项（中文「云析」命中 37 个仓库、字段解析、降级精确命中、点选即关联、
-轻量扫描与按需特征）、弹层交互 13 项、第 18 节 26 项 computed-style 回归、
-Chromium 浅/深目录卡片冒烟全过。
+搜索交互 28 项（未写完不搜 / 不重绘 / 不失焦、350ms 防抖、回车即搜、
+清空恢复、折叠不重建、空结果态、整体算法保留）、
+第 18 节 26 项 computed-style 回归全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。
