@@ -288,6 +288,30 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
 - 验证：jsdom 拖拽 25 项（按住凸起 / 跟手 / 让位 / 松手落位 /
   touch 路 / 原地不写盘 / 显隐 / 恢复默认）、第 18 节 26 项回归、
   Chromium 浅/深面板渲染冒烟全过。
+- **已装应用自动识别：问后端 + 本地算分（第 22 节）**
+  · 不是搜名字：每批 ≤25 个已装应用，匿名 POST `api.github-store.org/v1/external-match`
+    （第三方上游后端，**不带账号令牌**），字段为包名 / 应用名 / 签名指纹 /
+    安装来源 / manifest 提示；后端回候选仓库 + 可信度 + star / 描述 / 来源；
+  · 新增 `js/lib-match.js`：本地加权四条（尾段=仓库名 +0.25、包名含
+    owner+repo +0.15、应用名=仓库名 +0.15、应用名含仓库名 +0.05，封顶 0.35）；
+    裁决 ≥0.65 且领先第二名 ≥0.08 → 自动关联；咬太紧 → 待确认不瞎关联；
+    ≥0.40 待确认；其余未识别（与上游 recognition_logic.dart 逐条对齐）；
+  · 后端失败自动重试一次（退避 2s），仍失败降级 `/search/repositories` + 同一套算分；
+  · 自动关联前先用 `/repos/{o}/{r}` 验证仓库存在，再取 Release 里的 APK 写台账；
+  · 隐私开关「自动识别已装应用」：关掉一个字节都不出网；结果缓存
+    `Store.libMatchRecords`，none 七天后重试，skipped 不再反复弹；
+  · `AppLibrary.scan()` 增量补 signingFingerprint / installerKind /
+    manifestHint / lastUpdateTime 四个匿名特征字段；
+  · 「为 X 搜索仓库」弹层：应用头 + 预填搜索框 + 转圈 + 候选卡（可信度/星数/来源）
+    + 兜底四条：重新识别 / 搜索仓库关联 / 粘贴仓库链接 / 跳过；
+  · 应用库 ⋯ 菜单增：自动识别开关 / 重新识别全部 / 清除识别缓存；进页面
+    10 分钟节流自动跑一轮，不阻塞渲染。
+- 只改 `js/lib-match.js`（新增）、`js/page-library.js`、`css/miuix.css` 第 22 节、
+  `index.html` 一行、`js/i18n-strings.js` 33 条词条、`AppLibrary.java` 增量字段；
+  规则 319 → 343（全站 1033 条），guard 41 → 42 条，不新增磨砂与渐变；
+  主体与整体算法（下载换道、SHA 校验、静默更新、版本号裁决、日志清理）未动。
+- 验证：识别引擎 45 项（含上游 recognition_test.dart 同向量、分批/重试/降级/隐私）、
+  弹层交互 18 项、第 18 节 26 项回归、Chromium 浅/深弹层冒烟全过。
 
 ---
 

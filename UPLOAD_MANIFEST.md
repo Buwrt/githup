@@ -15,52 +15,55 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`3cf2fdcda5e0161ef0fc3800136bbe127a9b6737f97f8a245e915e1549cb6e1d`
-- APK 大小：`1430303` B
-- 源码指纹 `src_sha256`：`319843ec1ab0bab900239ff837ceadb27fbdd4c46ac1f86a5eb9faa798f03ece`
+- APK SHA-256：`8a9c2cfb09d35f3ed4f97968e34e7756b582526e4486f1ffb26106eec44cbc09`
+- APK 大小：`1441019` B
+- 源码指纹 `src_sha256`：`b8eab3cc8f3528aec4e0fbb6dcd2d4b37c41cbd0bf537edeb529686d9a89a9d6`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**标签栏顺序：拖拽改凸起跟手（第 21 节）**
+**已装应用自动识别：问后端 + 本地算分（第 22 节）**
 
 ### 需求
 
-按住哪一行后面的三横杠，哪一行就凸起并随之移动。
+不是搜名字搜出来的，是「问后端 + 本地算分」；后端不是官方的也可以。
 
 ### 改法
 
-- `js/ui.js`：拖拽逻辑从「move 时提前 insertBefore 插位」改成
-  「浮起跟手 + 让位 + 松手落位」；
-  · `startDrag` 记录起始 Y、行高、其它行中线缓存、home 与 target；
-  · `onMove` 只给拖动行设 `transform: translateY(dy)`，按缓存中线预测落点，
-    调 `layout(t)` 让其它行 `±行高` 平移让位；
-  · `onEnd` 清凸起态与所有 transform，才真正 `insertBefore` / `appendChild`，
-    刷新 # 序号、写 `Store.tabOrder`、toast；
-- `css/miuix.css` 第 21 节：`.dragging` 加 `position:relative` / `z-index:5` /
-  主色 1px 描边 / 抬升阴影 / `will-change` / `transition:none`；
-  手柄 `scale(1.12)` + 主色描边；让位行 0.14s 弹性缓动；
-  深色阴影加深；`data-motion="off"` 时让位无动画。
+- 新增 `js/lib-match.js`：识别引擎（纯函数可测）；
+  · 每批 ≤25，POST `https://api.github-store.org/v1/external-match`，
+    body `{platform:"android", candidates:[{packageName, appLabel,
+    signingFingerprint?, installerKind, manifestHint?}]}`，**不带账号令牌**；
+  · 解析 `matches[] → {owner, repo, confidence, source, stars, description}`，
+    兼容 results / full_name / score 等别名；
+  · 本地加权四条与封顶 0.35、裁决三段完全对齐上游；
+  · 失败重试一次（退避 2s），仍失败降级 `/search/repositories` + 同一套算分；
+  · 结果缓存 Store.libMatchRecords（auto/pending/none/confirmed/skipped/unlinked），
+    none 七天后再试，skipped 不再反复弹；隐私开关关掉零出网；
+  · 自动关联前先 `/repos/{o}/{r}` 验证，再取 Release APK 写台账；
+- `AppLibrary.java`：scan() 增量补 4 个匿名特征字段；
+- `page-library.js`：选中应用改走「为 X 搜索仓库」弹层（预填搜索框、
+  转圈、候选卡、可信度/星数/来源、四条兜底）；⋯ 菜单增 3 项；
+  进页面 10 分钟节流自动识别，不阻塞渲染；原 askRepo 手动链路保留；
+- `css/miuix.css` 第 22 节、`index.html` 一行脚本、33 条英文词条。
 
 ### 主体与整体算法
 
-默认顺序、显隐开关、恢复默认、「更多」固定在最后、`TAB_KEYS`、
-`orderedTabs()`、路由校验、页面缓存与重画链路全部不变；
-不改 DOM 结构 / 路由 / API / 下载换道 / SHA 与 guard 校验 /
-静默更新比对 / 版本号裁决 / 日志清理。
-第 16/17/18/19/20 节能力、默认 5 关 12 开、页签横向滚动、
-底栏圆形点击动画、代码字号、附件上传入口全部保留。
+下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、
+Release 窗口与多信号裁决、TAB_KEYS / 路由 / 台账字段全部不变；
+第 16/17/18/19/20/21 节能力、默认 5 关 12 开、页签横向滚动、
+凸起跟手拖拽、代码字号、附件上传入口全部保留。
 
 ### 性能
 
-规则 316 → 319，全站 1009 条；不新增 `backdrop-filter`、不新增渐变。
+规则 319 → 343，全站 1033 条；guard 41 → 42 条；
+不新增 `backdrop-filter`、不新增渐变；识别请求分批 + 10 分钟节流。
 
 ### 验证
 
-jsdom 拖拽 25 项（按住凸起、跟手 transform、让位方向、移动中不动 DOM、
-松手落位、touch 路、原地不写盘、显隐、恢复默认）、
-第 18 节 26 项 computed-style 回归、ui.js 语法检查全过；
-Chromium 浅色/深色面板渲染冒烟（z-index/阴影/手柄 1.12/无过渡）通过。
+识别引擎 45 项（上游 recognition_test.dart 同向量、POST 口径、58 个应用分 3 批、
+缓存状态、重试与降级、隐私开关、自动关联）、弹层交互 18 项、
+第 18 节 26 项 computed-style 回归、Chromium 浅/深弹层冒烟全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

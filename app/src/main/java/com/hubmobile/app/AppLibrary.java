@@ -944,6 +944,59 @@ public class AppLibrary extends SQLiteOpenHelper {
         return 1;
     }
 
+    /** 安装来源 wire 值，跟上游 external-match 的 InstallerKind 口径对齐。 */
+    static String installerKind(int priority) {
+        switch (priority) {
+            case 0: return "SIDE_STORE";
+            case 1: return "SIDELOADED";
+            case 2: return "PLAY_STORE";
+            case 3: return "VENDOR_STORE";
+            case 4: return "SYSTEM";
+            default: return "UNKNOWN";
+        }
+    }
+
+    /** 单个包的签名证书 SHA-256；取不到就空串，不阻断扫描。 */
+    private static String signingFingerprintOf(PackageManager pm, String pkg) {
+        try {
+            Signature[] arr = null;
+            if (Build.VERSION.SDK_INT >= 28) {
+                PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+                if (pi.signingInfo != null) arr = pi.signingInfo.getApkContentsSigners();
+            } else {
+                PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES);
+                arr = pi.signatures;
+            }
+            return arr == null || arr.length == 0 ? "" : sha256hex(arr[0].toByteArray());
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** manifest meta-data 里跟仓库/更新有关的提示值，截断到 256 字符。 */
+    private static String manifestHint(ApplicationInfo ai) {
+        if (ai == null || ai.metaData == null) return "";
+        try {
+            android.os.Bundle b = ai.metaData;
+            StringBuilder sb = new StringBuilder();
+            for (String k : b.keySet()) {
+                String low = k.toLowerCase(java.util.Locale.US);
+                if (low.contains("github") || low.contains("repo")
+                        || low.contains("update") || low.contains("source")) {
+                    Object v = b.get(k);
+                    if (v != null) {
+                        if (sb.length() > 0) sb.append(' ');
+                        sb.append(v);
+                    }
+                }
+            }
+            String s = sb.toString().trim();
+            return s.length() > 256 ? s.substring(0, 256) : s;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     static String installerLabel(int priority) {
         switch (priority) {
             case 0: return "侧载商店";
@@ -1407,6 +1460,13 @@ public class AppLibrary extends SQLiteOpenHelper {
                 int pri = installerPriority(ip, isSystem, pkg);
                 o.put("priority", pri);
                 o.put("sourceLabel", installerLabel(pri));
+                /* 自动识别（external-match）要用的匿名特征，纯增量字段：
+                   不带账号令牌、不带正文、不带文件路径，只发这几项。
+                   原有字段一个不动，scan() 的调用方照旧读 pkg/name/vName/priority。 */
+                o.put("signingFingerprint", signingFingerprintOf(pm, pkg));
+                o.put("installerKind", installerKind(pri));
+                o.put("manifestHint", manifestHint(ai));
+                o.put("lastUpdateTime", pi.lastUpdateTime);
                 out.put(o);
             }
         } catch (Throwable t) {

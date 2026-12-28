@@ -1250,3 +1250,40 @@ html[data-theme="dark"] .mg-drag { background: var(--canvas-inset); }
 html[data-theme="dark"] #mg-tabs .mg-tab-row.dragging {
   box-shadow: 0 10px 26px rgba(0, 0, 0, .6), 0 0 0 1px var(--accent);
 }
+
+
+/* ---------- 22. 「为 X 搜索仓库」识别弹层 ----------
+   与分组菜单同一套观感；候选卡片带可信度/星数/来源，四条兜底按钮平铺。
+   不新增磨砂、不新增渐变，深色只抬升底色。 */
+.mt-head { display: flex; align-items: center; gap: 12px; padding: 4px 2px 12px; }
+.mt-ico { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border-radius: var(--mx-r2, 12px);
+  background: var(--accent-subtle); color: var(--accent); }
+.mt-head > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.mt-title { font-weight: 600; font-size: 15px; }
+.mt-sub { color: var(--fg-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-field { position: relative; }
+.mt-field .input { padding-right: 40px; }
+.mt-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--btn-bg); color: var(--fg-muted); border: 0;
+  border-radius: var(--mx-r3, 8px); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mt-status { display: flex; align-items: center; gap: 8px; margin: 10px 2px;
+  color: var(--fg-muted); font-size: 12px; min-height: 18px; }
+.mt-spin { display: none; width: 14px; height: 14px; flex: none;
+  border: 2px solid var(--border); border-top-color: var(--accent);
+  border-radius: 999px; }
+.mt-status.spinning .mt-spin { display: inline-block; animation: mx-spin .8s linear infinite; }
+@keyframes mx-spin { to { transform: rotate(360deg); } }
+html[data-motion="off"] .mt-status.spinning .mt-spin { animation: none; }
+.mt-opt { align-items: flex-start; text-align: left; }
+.mt-cand { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mt-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-desc { color: var(--fg-muted); font-size: 12px; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mt-meta { color: var(--fg-subtle, var(--fg-muted)); font-size: 11px; }
+.mt-badge { flex: none; color: var(--fg-muted); align-self: center; }
+.mt-fb { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mt-fb .btn { flex: 1 1 44%; min-width: 44%; }
+html[data-theme="dark"] .mt-ico { background: var(--canvas-inset); }
+html[data-theme="dark"] .mt-clear { background: var(--canvas-inset); }

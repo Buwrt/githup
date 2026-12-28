@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1430303,
-  "sha256": "3cf2fdcda5e0161ef0fc3800136bbe127a9b6737f97f8a245e915e1549cb6e1d",
-  "src_sha256": "319843ec1ab0bab900239ff837ceadb27fbdd4c46ac1f86a5eb9faa798f03ece",
-  "notes": "githup v1.2.21（同版本换包）；「更多 → 管理入口 → 标签栏顺序」拖拽改成凸起跟手：按住哪一枚三横杠，那一行就浮起（主色描边 + 抬升阴影 + 层级，手柄放大 1.12）并用 transform 跟着手指走；其它行按预测落点平滑让位，松手才真正改 DOM 顺序并写 Store.tabOrder。拖拽走 touch + mouse 双路，手柄 touch-action:none、touchmove 防滚页，不用 HTML5 drag&drop；拖动行不加过渡（要跟手），关闭动效时让位无动画。点整行切显隐、恢复默认、更多固定在最后、TAB_KEYS 与路由校验全部不变。只动 ui.js / miuix.css 第 21 节，不新增文件/入口/类名，主体与整体算法未改；规则 316 → 319（全站 1009 条），不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1441019,
+  "sha256": "8a9c2cfb09d35f3ed4f97968e34e7756b582526e4486f1ffb26106eec44cbc09",
+  "src_sha256": "b8eab3cc8f3528aec4e0fbb6dcd2d4b37c41cbd0bf537edeb529686d9a89a9d6",
+  "notes": "githup v1.2.21（同版本换包）；应用库补齐「已装应用自动识别」：不是搜名字，是匿名问后端 + 本地算分。每批 ≤25 个已装应用，把包名、应用名、签名指纹、安装来源、manifest 提示 POST 给 api.github-store.org/v1/external-match（第三方上游后端，不带账号令牌）；后端返回候选仓库 + 可信度 + star/描述/来源。本地加权：包名尾段=仓库名 +0.25、包名含 owner+repo +0.15、应用名=仓库名 +0.15、应用名含仓库名 +0.05，封顶 0.35；裁决 ≥0.65 且领先第二名 ≥0.08 自动关联，咬太紧转待确认，≥0.40 待确认，其余未识别；兜底四条：重新识别 / 搜索仓库关联 / 粘贴仓库链接 / 跳过。后端两次失败自动降级 GitHub 官方搜索 + 同一套算分；隐私开关关掉后一个字节都不出网，none 七天后再试，skipped 不再反复弹。原生 scan() 增量补 4 个匿名特征字段；新增 js/lib-match.js、CSS 第 22 节、index.html 一行、33 条英文词条；下载换道 / SHA 与 guard 校验 / 静默更新比对 / 版本号裁决 / 日志清理等整体算法未改，Release 窗口与多信号裁决原样。规则 319 → 343（全站 1033 条），guard 41 → 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

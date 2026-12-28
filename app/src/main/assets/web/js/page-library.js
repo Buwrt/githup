@@ -788,8 +788,10 @@
             btn.onclick = function () {
               var pkg = btn.getAttribute('data-pkg');
               var name = btn.getAttribute('data-name');
+              var app = null;
+              for (var i = 0; i < apps.length; i++) if (apps[i].pkg === pkg) { app = apps[i]; break; }
               UI.closeSheet();
-              askRepo(pkg, name);
+              matchSheet(pkg, name, app || { pkg: pkg, name: name });
             };
           });
         }
@@ -803,6 +805,146 @@
           bind();
         };
         bind();
+      }
+    });
+  }
+
+  /* ============================================================
+   * 「为 X 搜索仓库」：不是搜名字搜出来的，是「问后端 + 本地算分」
+   *
+   * 弹层做的四件事，跟上游口径一一对应：
+   *   · 匿名 POST external-match（不带账号令牌），每批 ≤25；
+   *   · 后端候选 + 可信度 → LibMatch 本地加权、重排、裁决；
+   *   · auto 自动关联，pending 列出候选等用户点，绝不瞎关联；
+   *   · 兜底四条：重新识别 / 搜索仓库关联 / 粘贴仓库链接 / 跳过。
+   * 后端两次都连不上时，LibMatch 自动降级到官方 GitHub 搜索 + 同一套算分。
+   * ============================================================ */
+  function matchSheet(pkg, name, app) {
+    app = app || { pkg: pkg, name: name };
+    var M = window.LibMatch;
+    if (!M) return askRepo(pkg, name);
+    var busy = false, timer = null;
+
+    function rowsHtml(list, a) {
+      if (!list.length) return UI.empty('search', window.I18n.t("没找到候选仓库"),
+        window.I18n.t("用下面四种方式自己指定，或换个关键词再搜"));
+      return list.map(function (c, i) {
+        var sc = M.adjustedConfidence(a, c);
+        return '<button class="opt mt-opt" data-i="' + i + '">' +
+          '<span class="opt-ico">' + window.icon('repo', 18) + '</span>' +
+          '<span class="mt-cand"><span class="mt-name">' + U.esc(c.owner + '/' + c.repo) + '</span>' +
+          (c.description ? '<span class="mt-desc">' + U.esc(c.description) + '</span>' : '') +
+          '<span class="mt-meta">' + window.I18n.t("可信度 ") + (sc * 100).toFixed(0) + '%' +
+          (c.stars ? ' · ★ ' + U.num(c.stars) : '') +
+          (c.source ? ' · ' + U.esc(c.source) : '') + '</span></span>' +
+          '<span class="mt-badge">' + window.icon('chevron-right', 16) + '</span>' +
+          '</button>';
+      }).join('');
+    }
+
+    var body =
+      '<div class="mt-head"><span class="mt-ico">' + window.icon('package', 26) + '</span>' +
+        '<span><span class="mt-title">' + U.esc(name) + '</span>' +
+        '<span class="mt-sub">' + U.esc(pkg) + (app.vName ? ' · ' + U.esc(app.vName) : '') + '</span></span></div>' +
+      '<div class="field mt-field"><input class="input" id="mt-q" value="' + U.esc(name) + '" placeholder="' +
+        window.I18n.t("搜仓库名或关键词") + '"><button class="mt-clear" data-fb="clear">' +
+        window.icon('x', 16) + '</button></div>' +
+      '<div class="mg-manage-note">' + U.esc(window.I18n.t('匿名发送包名、应用名、签名指纹、安装来源与 manifest 提示；不带账号令牌。')) +
+        U.esc(window.I18n.t('后端两次失败会自动改用 GitHub 官方搜索，算分规则不变。')) + '</div>' +
+      '<div id="mt-status" class="mt-status"><span class="mt-spin"></span><span id="mt-txt"></span></div>' +
+      '<div id="mt-list"></div>' +
+      '<div class="sep-line"></div>' +
+      '<div class="mt-fb">' +
+        '<button class="btn sm" data-fb="again">' + window.I18n.t('重新识别') + '</button>' +
+        '<button class="btn sm" data-fb="search">' + window.I18n.t('搜索仓库关联') + '</button>' +
+        '<button class="btn sm" data-fb="paste">' + window.I18n.t('粘贴仓库链接') + '</button>' +
+        '<button class="btn sm" data-fb="skip">' + window.I18n.t('跳过') + '</button>' +
+      '</div>';
+
+    UI.sheet({
+      title: window.I18n.t('为 ') + name + window.I18n.t(' 搜索仓库'),
+      full: true, body: body,
+      onMount: function (b, close) {
+        var root = document.getElementById('sheet-root');
+        var box = root.querySelector('#mt-list'), st = root.querySelector('#mt-status');
+        var txt = root.querySelector('#mt-txt'), q = root.querySelector('#mt-q');
+
+        function setStatus(t, spin) {
+          txt.textContent = t || '';
+          st.classList.toggle('spinning', !!spin);
+          st.style.display = t ? '' : 'none';
+        }
+        function showCandidates(cs, src) {
+          var ranked = M.rankCandidates(app, cs || []);
+          if (!ranked.length) {
+            setStatus(window.I18n.t('没找到候选仓库，可用下面四种方式自己指定'), false);
+            box.innerHTML = ''; return;
+          }
+          var v = M.verdictFor(app, ranked);
+          setStatus(v === 'pending'
+            ? window.I18n.t('有几个候选拿不准，请你确认，不会自动关联')
+            : window.I18n.t('找到候选仓库') + (src ? ' · ' + src : ''), false);
+          box.innerHTML = rowsHtml(ranked, app);
+          UI.$$('.mt-opt', box).forEach(function (btn) {
+            btn.onclick = function () {
+              var c = ranked[+btn.getAttribute('data-i')];
+              if (!c) return;
+              setStatus(window.I18n.t('正在关联 ') + c.owner + '/' + c.repo, true);
+              M.addToLibrary(app, c.owner, c.repo).then(function () {
+                M.confirm(pkg, c);
+                close(); UI.toast(window.I18n.t('已加入应用库'));
+                render();
+              }, function (e) {
+                setStatus((e && e.message) || window.I18n.t('关联失败'), false);
+              });
+            };
+          });
+        }
+        function doSearch() {
+          var kw = q.value.trim();
+          if (!kw) return;
+          setStatus(window.I18n.t('正在自动搜索「') + kw + window.I18n.t('」…'), true);
+          M.fallbackSearch(app, kw).then(function (cs) { showCandidates(cs, 'github-search'); });
+        }
+        function run(force) {
+          if (busy) return;
+          busy = true;
+          setStatus(window.I18n.t('正在自动搜索「') + (q.value.trim() || name) + window.I18n.t('」…'), true);
+          M.recognize([app], { force: !!force, autoApply: false }).then(function () {
+            var rec = M.record(pkg) || {};
+            var ranked = M.rankCandidates(app, rec.candidates || []);
+            var v = M.verdictFor(app, ranked);
+            if (v === 'auto' && ranked.length) {
+              return M.applyAuto(app, { candidates: ranked }).then(function (ok) {
+                if (ok) {
+                  close(); UI.toast(window.I18n.t('已自动关联 ') + ranked[0].owner + '/' + ranked[0].repo);
+                  render(); return;
+                }
+                showCandidates(ranked, rec.source);
+              });
+            }
+            showCandidates(ranked, rec.source);
+          }, function (e) {
+            setStatus((e && e.message) || window.I18n.t('识别失败，可用下面四种方式自己指定'), false);
+            box.innerHTML = '';
+          }).then(function () { busy = false; });
+        }
+
+        q.oninput = function () {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(doSearch, 350);
+        };
+        UI.$$('[data-fb]', root).forEach(function (btn) {
+          btn.onclick = function () {
+            var k = btn.getAttribute('data-fb');
+            if (k === 'clear') { q.value = ''; q.focus(); box.innerHTML = ''; setStatus('', false); }
+            else if (k === 'again') { run(true); }
+            else if (k === 'search') { q.focus(); doSearch(); }
+            else if (k === 'paste') { close(); askRepo(pkg, name); }
+            else if (k === 'skip') { M.skip(pkg); close(); UI.toast(window.I18n.t('已跳过，之后可在识别设置里重新识别')); }
+          };
+        });
+        run(true);
       }
     });
   }
@@ -827,6 +969,9 @@
           UI.confirm(window.I18n.t("关联 ") + name, (rel.tag_name || '') + ' · ' + a.name, window.I18n.t("加入应用库")).then(function (yes) {
             if (!yes) return;
             NB.libAdd(pkg, owner, repo, name, rel.tag_name, a.name, a.browser_download_url);
+            if (window.LibMatch) window.LibMatch.confirm(pkg, {
+              owner: owner, repo: repo, confidence: 1, source: 'manual', stars: 0, description: ''
+            });
             UI.toast(window.I18n.t("已加入应用库"));
             render();
           });
@@ -953,6 +1098,19 @@
     // 进页面先对一次账：卸掉的、装上的、版本变了的，都由原生核一遍
     try { NB.libSync(); } catch (e) {
     try{window.__diagJs&&window.__diagJs("page-library.js",e)}catch(__diagIgnored){} }
+    /* 自动识别：匿名问后端 + 本地算分，10 分钟节流，不阻塞渲染。
+       关掉开关后一个字节都不出网；结果由 LibMatch 落 Store 缓存。 */
+    if (window.LibMatch) {
+      try {
+        window.LibMatch.autoRun().then(function (r) {
+          if (r && r.auto && window.UI && UI.toast) {
+            UI.toast(window.I18n.t('自动识别到 ') + r.auto + window.I18n.t(' 个应用'));
+            render();
+          }
+        });
+      } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-library.js",e)}catch(__diagIgnored){} }
+    }
 
     return load().then(function (items) {
       CTX.items = items;
@@ -993,7 +1151,11 @@
               { key: 'sync', label: window.I18n.t("与本机对账"), icon: 'sync' },
               '-',
               { key: 'export', label: window.I18n.t("导出清单（复制）"), icon: 'copy' },
-              { key: 'import', label: window.I18n.t("从剪贴板导入"), icon: 'download' }
+              { key: 'import', label: window.I18n.t("从剪贴板导入"), icon: 'download' },
+              '-',
+              { key: 'autorec', label: window.I18n.t("自动识别已装应用：") + (window.LibMatch && window.LibMatch.autoEnabled() ? window.I18n.t('开') : window.I18n.t('关')), icon: 'search' },
+              { key: 'recognize', label: window.I18n.t("重新识别全部"), icon: 'sync' },
+              { key: 'clearrec', label: window.I18n.t("清除识别缓存"), icon: 'trash' }
             ]).then(function (k) {
               if (!k) return;
               if (k === 'sync') { NB.libSync(); UI.toast(window.I18n.t("已对账")); return render(); }
@@ -1002,6 +1164,30 @@
                 var s = NB.getClipboard();
                 if (!s) { UI.toast(window.I18n.t("剪贴板是空的")); return; }
                 UI.toast(NB.libImport(s));
+                return render();
+              }
+              if (k === 'autorec') {
+                var M = window.LibMatch;
+                if (!M) return;
+                M.setAuto(!M.autoEnabled());
+                UI.toast(M.autoEnabled() ? window.I18n.t('已开启自动识别') : window.I18n.t('已关闭自动识别，不再发送任何特征'));
+                return render();
+              }
+              if (k === 'recognize') {
+                var M2 = window.LibMatch; if (!M2) return;
+                var as = [];
+                try { as = JSON.parse(NB.libScan() || '[]'); } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-library.js",e)}catch(__diagIgnored){} }
+                UI.toast(window.I18n.t('正在重新识别 ') + as.length + window.I18n.t(' 个应用…'));
+                M2.recognize(as, { force: true, autoApply: true }).then(function (r) {
+                  UI.toast(window.I18n.t('识别完成，自动关联 ') + (r.auto || 0) + window.I18n.t(' 个'));
+                  render();
+                });
+                return;
+              }
+              if (k === 'clearrec') {
+                if (window.LibMatch) window.LibMatch.clear();
+                UI.toast(window.I18n.t('已清除识别缓存'));
                 return render();
               }
               if (k === 'sort') {
