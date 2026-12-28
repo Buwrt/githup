@@ -1105,73 +1105,56 @@
   }
 
   /* ============================================================
-   * 应用库搜索框：照搬「搜索」页（page-home.js）的算法
+   * 应用库搜索：对齐「搜索」页（page-home.js 的 P.search）的算法
    *
-   *  · 输入时只更新按钮显隐，不立即过滤、不重建输入框节点；
-   *  · 900ms 防抖 + 至少 3 个字才自动提交（手停下来再搜）；
-   *  · 组合输入（手写/拼音）期间完全不提交，compositionend 后补一次防抖；
-   *  · 回车 / 「搜索」按钮随时主动提交任意长度；清空按钮只清不搜。
-   *
-   * 这样手写「云析」写到第一笔「一」时，既不会重画、也不会拿残笔去过滤
-   * 出空列表（第二张截图就是 280ms 静默后拿「一」过滤的结果）。
+   *   · 输入框**永不重建**，结果只重画 #lib-list 一块；
+   *   · compositionstart/end 保护手写与中文输入法：组字期间不搜、不重绘；
+   *   · Enter / 点「搜索」立即提交；打字用 900ms 防抖（手停下才过滤）；
+   *   · 清除按钮只清不搜、保持焦点；提交时才主动 blur 收键盘。
+   * 手写键盘不再因为 input 节点被换掉而自动消失。
    * ============================================================ */
-  function bindSearch(host) {
-    var input = UI.$('#lib-q', host);
-    if (!input || input.__imeBound) return;
-    input.__imeBound = true;
-    var composing = false;
-    function syncToolbar() {
-      var has = !!input.value.trim();
-      var clr = UI.$('#lib-clr', host); if (clr) clr.hidden = !has;
-      var go = UI.$('#lib-go', host); if (go) go.hidden = !has;
-    }
-    function commit(v) {
-      var s = String(v || '').trim();
-      if (s === String(CTX.query || '').trim()) { syncToolbar(); return; }
-      CTX.query = s;
-      render();          /* 焦点在输入框时只重绘 #lib-body，输入框与 IME 不动 */
-    }
-    input.onkeydown = function (e) {
-      if (e.key === 'Enter') { e.preventDefault(); commit(input.value); }
-    };
-    var go = UI.$('#lib-go', host);
-    if (go) go.onclick = function () { commit(input.value); };
-    var clr = UI.$('#lib-clr', host);
-    if (clr) clr.onclick = function () {
-      input.value = '';
-      syncToolbar();
-      commit('');
-      try { input.focus(); } catch (e) {
-    try{window.__diagJs&&window.__diagJs("page-library.js",e)}catch(__diagIgnored){} }
-    };
-    /* 900ms 静默 + 至少 3 个字：与搜索页一致，手写连笔中间态不会触发 */
-    input.oninput = U.debounce(function (e) {
-      if (composing || (e && e.isComposing)) return;
-      var v = input.value.trim();
-      if (v.length > 2 && v !== String(CTX.query || '').trim()) commit(v);
-    }, 900);
-    /* 按钮显隐必须跟手，单独挂一个不防抖的 */
-    input.addEventListener('input', function () { syncToolbar(); });
-    input.addEventListener('compositionstart', function () { composing = true; });
-    input.addEventListener('compositionend', function () {
-      composing = false;
-      var v = input.value.trim();
-      /* 组合结束不立刻搜：下一个字可能马上又开始组合，交给 900ms 静默 */
-      if (v.length > 2 && v !== String(CTX.query || '').trim()) input.oninput();
+
+  var SEARCH_DEBOUNCE = 900;
+
+  function listHtml() {
+    var host = document.getElementById('view');
+    var items = CTX.items || [];
+    var q = (CTX.query || '').trim().toLowerCase();
+    var all = !q ? items : items.filter(function (it) {
+      return String((it.app_name || '') + ' ' + (it.owner || '') + '/' + (it.repo || '')).toLowerCase().indexOf(q) >= 0;
     });
-    syncToolbar();
+    var pend = sortList(all.filter(function (it) { return it.pending; }));
+    var upd = sortList(all.filter(function (it) { return it.hasUpdate && !it.pending; }));
+    var idle = sortList(all.filter(function (it) { return !it.hasUpdate && !it.pending; }));
+    var h = '';
+    if (!items.length) {
+      h = UI.empty('package', window.I18n.t("应用库还是空的"),
+        window.I18n.t("点右上角 ➕ 加入本机已装的应用，开始跟踪它的更新"));
+    } else if (!all.length) {
+      h = UI.empty('search', window.I18n.t("没有匹配的应用"),
+        window.I18n.t("换个关键词，或点清除重新看全部"));
+    } else {
+      h = section(window.I18n.t("待安装"), 'pending', pend)
+        + section(window.I18n.t("有更新"), 'updates', upd)
+        + section(window.I18n.t('已是最新'), 'idle', idle);
+    }
+    return h;
   }
 
-  /** 结果区事件绑定（局部重绘后要重绑）。 */
-  function bindBody(host, items) {
-    UI.$$('.lib-sec', host).forEach(function (sec) {
+  /** 只重画列表区：搜索框、光标、输入法面板一律不受影响。 */
+  function paintList() {
+    var box = document.getElementById('lib-list');
+    if (!box) return;
+    box.innerHTML = listHtml();
+    var items = CTX.items || [];
+    UI.$$('.lib-sec', box).forEach(function (sec) {
       sec.onclick = function () {
         var k = sec.getAttribute('data-sec');
         CTX.expanded[k] = CTX.expanded[k] === false;
-        render();
+        paintList();          // 折叠也不整页 render，避免打断输入
       };
     });
-    UI.$$('.lib-row', host).forEach(function (row) {
+    UI.$$('.lib-row', box).forEach(function (row) {
       var pkg = row.getAttribute('data-pkg');
       var it = null;
       for (var i = 0; i < items.length; i++) if (items[i].pkg === pkg) { it = items[i]; break; }
@@ -1187,6 +1170,57 @@
         };
       });
     });
+  }
+
+  function applyQuery(v, closeKeyboard) {
+    v = String(v || '').trim();
+    if (String(CTX.query || '') === v) return;   // 防抖回调与 Enter 撞车时不重复重绘
+    CTX.query = v;
+    paintList();
+    if (closeKeyboard) {
+      var el = document.getElementById('lib-q');
+      if (el) { try { el.blur(); } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-library.js",e)}catch(__diagIgnored){} } }
+    }
+  }
+
+  function bindSearch() {
+    var qEl = document.getElementById('lib-q');
+    if (!qEl) return;
+    var clr = document.getElementById('lib-clr');
+    var go = document.getElementById('lib-go');
+    var composing = false;
+    var pending = U.debounce(function () { applyQuery(qEl.value.trim(), false); }, SEARCH_DEBOUNCE);
+
+    function syncBtns() {
+      var has = !!qEl.value.trim();
+      if (clr) clr.hidden = !has;
+      if (go) go.hidden = !has;
+    }
+    /* 手写 / 拼音 / 笔画：组字期间什么都不做，compositionend 才算「写完」 */
+    qEl.addEventListener('compositionstart', function () { composing = true; });
+    qEl.addEventListener('compositionend', function () {
+      composing = false; syncBtns(); pending();
+    });
+    qEl.addEventListener('input', function () {
+      syncBtns();
+      if (!composing) pending();
+    });
+    qEl.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        if (e.preventDefault) e.preventDefault();
+        applyQuery(qEl.value.trim(), true);
+      }
+    });
+    if (go) go.onclick = function () { applyQuery(qEl.value.trim(), true); };
+    if (clr) clr.onclick = function () {
+      qEl.value = '';
+      CTX.query = '';
+      syncBtns(); paintList();
+      try { qEl.focus(); } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-library.js",e)}catch(__diagIgnored){} }
+    };
+    syncBtns();
   }
 
   function render() {
@@ -1215,55 +1249,28 @@
 
     return load().then(function (items) {
       CTX.items = items;
-      var q = (CTX.query || '').trim().toLowerCase();
-      var all = !q ? items : items.filter(function (it) {
-        return String((it.app_name || '') + ' ' + (it.owner || '') + '/' + (it.repo || '')).toLowerCase().indexOf(q) >= 0;
-      });
-
       // 重名统计：同名应用靠包名区分，副标题据此切换
       var nc = Object.create(null);
       items.forEach(function (it) { var n = it.app_name || it.pkg; nc[n] = (nc[n] || 0) + 1; });
       CTX.dupNames = nc;
 
-      var pend = sortList(all.filter(function (it) { return it.pending; }));
-      var upd = sortList(all.filter(function (it) { return it.hasUpdate && !it.pending; }));
-      var idle = sortList(all.filter(function (it) { return !it.hasUpdate && !it.pending; }));
-
-      var bodyHtml;
-      if (!items.length) {
-        bodyHtml = UI.empty('package', window.I18n.t("应用库还是空的"), window.I18n.t("点右上角 ➕ 加入本机已装的应用，开始跟踪它的更新"));
-      } else {
-        bodyHtml = section(window.I18n.t("待安装"), 'pending', pend)
-          + section(window.I18n.t("有更新"), 'updates', upd)
-          + section(window.I18n.t('已是最新'), 'idle', idle);
-      }
-
-      var oldQ = host.querySelector('#lib-q');
-      var oldBody = host.querySelector('#lib-body');
-      /* 整页重建时保留还没提交的文字（点排序菜单 / 折叠分组等路径） */
-      var pendingVal = oldQ ? oldQ.value : String(CTX.query || '');
-      var html = '<div style="padding:0;display:flex;flex-direction:column;gap:10px">' +
-        '<div class="search-bar lib-search">' +
-          '<div class="search-input">' + window.icon('search', 18) +
-            '<input id="lib-q" placeholder="' + window.I18n.t("搜索应用") + '" value="' + U.esc(pendingVal) + '" autocomplete="off">' +
-            '<button class="clear" id="lib-clr">' + window.icon('x-circle-fill', 17) + '</button>' +
-          '</div>' +
-          '<button class="btn" id="lib-go">搜索</button>' +
+      /* ⚠️ 搜索框是**固定不重建**的。
+         以前 oninput 直接 render() 整页 innerHTML 重画，手写/中文输入法
+         在 composition 中途被换掉 input 节点 → 失焦、手写键盘自动收起，
+         而且每写一半就过滤出一片空白。现在只重画 #lib-list。 */
+      host.innerHTML = '<div style="padding:12px;display:flex;flex-direction:column;gap:10px">' +
+        '<div class="field lib-searchbar">' +
+          '<input class="input" id="lib-q" placeholder="' + window.I18n.t("搜索应用") +
+            '" value="' + U.esc(CTX.query || '') + '" autocomplete="off">' +
+          '<button class="lib-clr" id="lib-clr" aria-label="' + window.I18n.t('清除搜索') + '">' +
+            window.icon('x', 16) + '</button>' +
+          '<button class="btn sm" id="lib-go">' + window.I18n.t('搜索') + '</button>' +
         '</div>' +
-        '<div id="lib-body" style="padding:12px;display:flex;flex-direction:column;gap:10px">' + bodyHtml + '</div>' +
-      '</div>';
-
-      /* ⚠️ 手写/拼音输入法：整页 innerHTML 重建会把 input 节点换掉，
-         IME 组合（composition）当场被打断 —— 表现就是「字还没写完就
-         清空/开始搜」，第二张截图里只剩一横就是组合被打断后的残笔。
-         与「搜索」页同款：焦点在搜索框时**只换结果区**，输入框节点、
-         光标、输入法状态一律不动；这条对排序、折叠、自动识别回灌
-         等所有 render() 路径都生效，比搬节点更彻底。 */
-      if (oldQ && oldBody && document.activeElement === oldQ) {
-        oldBody.innerHTML = bodyHtml;
-      } else {
-        host.innerHTML = html;
-      }
+        '<div class="mg-manage-note lib-hint">' +
+          U.esc(window.I18n.t('手写或中文输入不会边写边搜；写完或点「搜索」再开始')) + '</div>' +
+        '<div id="lib-list"></div></div>';
+      paintList();
+      bindSearch();
 
       window.App.setActions([
         { icon: 'sync', onClick: checkAll },
@@ -1331,8 +1338,6 @@
         }
       ]);
 
-      bindSearch(host);
-      bindBody(host, items);
     });
   }
 

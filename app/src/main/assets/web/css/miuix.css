@@ -1307,10 +1307,16 @@ html[data-theme="dark"] .mt-clear { background: var(--canvas-inset); }
 html[data-theme="dark"] .mt-chip { background: var(--canvas-inset); }
 
 
-/* ---------- 24. 应用库搜索栏（复用「搜索」页 .search-bar 结构） ----------
-   与 page-home.js 的搜索框同一套：输入框 + 清除按钮 + 搜索按钮，
-   显隐由 JS 跟手切。这里只把它从吸顶工具栏改成页内普通一行。
+/* ---------- 24. 应用库搜索栏（对齐搜索页，输入框永不重建） ----------
+   手写/中文输入法靠 composition 保护，靠这一层保证工具栏不跟着重绘；
    不新增磨砂、不新增渐变。 */
-.lib-search { position: static; background: none; border-bottom: 0; padding: 12px 12px 0; }
-.lib-search .search-input { border-radius: var(--mx-r2, 12px); }
-.lib-search > .btn { border-radius: var(--mx-r2, 12px); }
+.lib-searchbar { display: flex; align-items: center; gap: 8px; }
+.lib-searchbar .input { flex: 1; min-width: 0; }
+.lib-searchbar > .btn { flex: none; }
+.lib-clr { flex: none; width: 34px; height: 34px; display: inline-flex;
+  align-items: center; justify-content: center; border: 0; cursor: pointer;
+  background: var(--btn-bg); color: var(--fg-muted);
+  border-radius: var(--mx-r3, 8px); -webkit-tap-highlight-color: transparent; }
+.lib-clr[hidden], #lib-go[hidden] { display: none; }
+.lib-hint { margin-top: -4px; }
+html[data-theme="dark"] .lib-clr { background: var(--canvas-inset); }
