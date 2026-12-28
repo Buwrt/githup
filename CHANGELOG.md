@@ -312,6 +312,29 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
   主体与整体算法（下载换道、SHA 校验、静默更新、版本号裁决、日志清理）未动。
 - 验证：识别引擎 45 项（含上游 recognition_test.dart 同向量、分批/重试/降级/隐私）、
   弹层交互 18 项、第 18 节 26 项回归、Chromium 浅/深弹层冒烟全过。
+- **「为 X 搜索仓库」改后端仓库目录 + 修应用库卡顿（第 23 节）**
+  · 根因：弹层原来走「external-match 识别接口 + GitHub `/search/repositories`
+    按名字搜」，中文应用名（如「云析」）在英文仓库名里搜不到 → 没找到候选；
+    GitApps 问的是**后端仓库目录**（`api.github-store.org/v1/search?q=`），两条路不同。
+  · 主路径改 `GET {catalog}search?q=&platform=android&limit=30&offset=0`，
+    解析 `items` / `totalHits`（对齐 `_parseBackendRepo`），带 owner 头像、star、
+    下载数、最新 tag、语言、描述；状态行「找到 N 个仓库，点选即关联 · backend」；
+  · 目录项本身即验证，点选调 `linkCatalog` 直接取 Release APK 写台账，不再二次查 `/repos`；
+    目录不可达降级官方搜索并合并名称精确命中（与 GitApps 一致），本地算分口径不变；
+  · 「重新识别」仍走 external-match 匿名裁决（不带账号令牌，每批 ≤25），两条路各归各位；
+  · 卡顿根因：上一版给 `scan()` 加了逐包 `GET_SIGNING_CERTIFICATES` + SHA-256 与
+    metaData 遍历，且 `autoRun()` 同步全量 `libScan()` 跑在 WebView 主线程；
+    本次 `scan()` 回到轻量字段，重活挪到 `scanFeatures()` 只对 ≤25 个目标包名取；
+    新增 `libScanLite()` / `libScanFeatures()` 桥，`autoRun` 用轻量扫描、
+    `setTimeout(0)` 延后到首帧后，10 分钟节流不变；
+  · CSS 第 23 节目录卡片（头像虚线框、owner/repo 蓝链、desc 两行截断、
+    ★/↓/tag/语言 chips、可信度与来源），补 3 条英文词条。
+- 只改 `js/lib-match.js`、`js/page-library.js`、`css/miuix.css` 第 23 节、
+  `js/i18n-strings.js`、`AppLibrary.java`、`JsBridge.java`；
+  规则 343 → 351（全站 1041 条），guard 42 条，不新增磨砂与渐变；
+  主体与整体算法（下载换道、SHA 校验、静默更新、版本号裁决、日志清理）未动。
+- 验证：目录层 38 项（中文命中 37 个仓库、字段解析、降级精确命中、点选即关联、
+  轻量扫描与按需特征）、弹层交互 13 项、第 18 节 26 项回归、Chromium 浅/深冒烟全过。
 
 ---
 

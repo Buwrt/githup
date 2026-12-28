@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1441019,
-  "sha256": "8a9c2cfb09d35f3ed4f97968e34e7756b582526e4486f1ffb26106eec44cbc09",
-  "src_sha256": "b8eab3cc8f3528aec4e0fbb6dcd2d4b37c41cbd0bf537edeb529686d9a89a9d6",
-  "notes": "githup v1.2.21（同版本换包）；应用库补齐「已装应用自动识别」：不是搜名字，是匿名问后端 + 本地算分。每批 ≤25 个已装应用，把包名、应用名、签名指纹、安装来源、manifest 提示 POST 给 api.github-store.org/v1/external-match（第三方上游后端，不带账号令牌）；后端返回候选仓库 + 可信度 + star/描述/来源。本地加权：包名尾段=仓库名 +0.25、包名含 owner+repo +0.15、应用名=仓库名 +0.15、应用名含仓库名 +0.05，封顶 0.35；裁决 ≥0.65 且领先第二名 ≥0.08 自动关联，咬太紧转待确认，≥0.40 待确认，其余未识别；兜底四条：重新识别 / 搜索仓库关联 / 粘贴仓库链接 / 跳过。后端两次失败自动降级 GitHub 官方搜索 + 同一套算分；隐私开关关掉后一个字节都不出网，none 七天后再试，skipped 不再反复弹。原生 scan() 增量补 4 个匿名特征字段；新增 js/lib-match.js、CSS 第 22 节、index.html 一行、33 条英文词条；下载换道 / SHA 与 guard 校验 / 静默更新比对 / 版本号裁决 / 日志清理等整体算法未改，Release 窗口与多信号裁决原样。规则 319 → 343（全站 1033 条），guard 41 → 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1444215,
+  "sha256": "b7728e93f95eb840cb22b73c6b453c40aa9c61efa54a1d1ffe009cfce22e50a5",
+  "src_sha256": "b829cd0a1a5589c91d69a5046d8d7519a5274944bab5f9d6f495af60111517e0",
+  "notes": "githup v1.2.21（同版本换包）；「为 X 搜索仓库」弹层从「识别接口 + GitHub 按名字搜」改成 GitApps 同款**后端仓库目录**：GET api.github-store.org/v1/search?q=&platform=android&limit=30&offset=0，返回 items[] + totalHits，中文名也能搜出英文仓库；目录项带 owner 头像、star、下载数、最新 tag、语言、描述，点选即关联（目录结果本身即验证）。目录不可达才降级官方 /search/repositories 并合并精确命中，本地算分口径不变。「重新识别」仍走 external-match 匿名裁决（不带账号令牌，每批 ≤25）。修应用库卡顿：原生 scan() 不再逐包算签名指纹与 metaData，重活挪到 scanFeatures() 只对 ≤25 个目标包名按需取；新增 libScanLite / libScanFeatures 桥，autoRun 用轻量扫描并延后到首帧后、10 分钟节流。新增 CSS 第 23 节目录卡片、3 条英文词条；整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）未改。规则 343 → 351（全站 1041 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

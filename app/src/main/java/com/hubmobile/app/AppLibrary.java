@@ -1430,7 +1430,10 @@ public class AppLibrary extends SQLiteOpenHelper {
      * 本机应用
      * ============================================================ */
 
-    /** 枚举本机已装应用（需要 QUERY_ALL_PACKAGES，否则 Android 11+ 只能看到少数几个）。 */
+    /** 枚举本机已装应用（需要 QUERY_ALL_PACKAGES，否则 Android 11+ 只能看到少数几个）。
+     *  轻量版：只取包名/名称/版本/安装来源，不逐包算签名指纹与 metaData ——
+     *  这些重活挪到 scanFeatures()，只对真正要识别的 ≤25 个包名做，
+     *  避免同步桥调用把 WebView 主线程卡住。 */
     String scan() {
         JSONArray out = new JSONArray();
         try {
@@ -1460,18 +1463,50 @@ public class AppLibrary extends SQLiteOpenHelper {
                 int pri = installerPriority(ip, isSystem, pkg);
                 o.put("priority", pri);
                 o.put("sourceLabel", installerLabel(pri));
-                /* 自动识别（external-match）要用的匿名特征，纯增量字段：
-                   不带账号令牌、不带正文、不带文件路径，只发这几项。
-                   原有字段一个不动，scan() 的调用方照旧读 pkg/name/vName/priority。 */
-                o.put("signingFingerprint", signingFingerprintOf(pm, pkg));
-                o.put("installerKind", installerKind(pri));
-                o.put("manifestHint", manifestHint(ai));
                 o.put("lastUpdateTime", pi.lastUpdateTime);
                 out.put(o);
             }
         } catch (Throwable t) {
             com.hubmobile.app.Diag.caught(com.hubmobile.app.Diag.NATIVE, t);
             LogBook.error(ctx, "扫描本机应用失败", String.valueOf(t.getMessage()));
+        }
+        return out.toString();
+    }
+
+    /** 按需取一批包名的匿名特征（external-match 用），最多随调用方分批 ≤25 个。
+     *  不带账号令牌、不带正文、不带文件路径；取不到就留空，不阻断识别。 */
+    String scanFeatures(String pkgsJson) {
+        JSONArray out = new JSONArray();
+        try {
+            JSONArray arr = new JSONArray(pkgsJson == null ? "[]" : pkgsJson);
+            PackageManager pm = ctx.getPackageManager();
+            for (int i = 0; i < arr.length(); i++) {
+                String pkg = arr.optString(i, "");
+                if (pkg.isEmpty()) continue;
+                try {
+                    PackageInfo pi = pm.getPackageInfo(pkg, 0);
+                    ApplicationInfo ai = pi.applicationInfo;
+                    boolean isSystem = ai != null
+                            && (ai.flags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+                    String ip = null;
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        try { ip = pm.getInstallSourceInfo(pkg).getInstallingPackageName(); } catch (Throwable ignored) { }
+                    }
+                    if (ip == null) {
+                        try { ip = pm.getInstallerPackageName(pkg); } catch (Throwable ignored) { }
+                    }
+                    int pri = installerPriority(ip, isSystem, pkg);
+                    JSONObject o = new JSONObject();
+                    o.put("pkg", pkg);
+                    o.put("signingFingerprint", signingFingerprintOf(pm, pkg));
+                    o.put("installerKind", installerKind(pri));
+                    o.put("manifestHint", manifestHint(ai));
+                    o.put("lastUpdateTime", pi.lastUpdateTime);
+                    out.put(o);
+                } catch (Throwable ignored) { }
+            }
+        } catch (Throwable t) {
+            com.hubmobile.app.Diag.caught(com.hubmobile.app.Diag.NATIVE, t);
         }
         return out.toString();
     }

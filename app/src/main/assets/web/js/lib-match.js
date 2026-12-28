@@ -21,6 +21,8 @@
   'use strict';
 
   var ENDPOINT = 'https://api.github-store.org/v1/external-match';
+  var CATALOG = 'https://api.github-store.org/v1/';
+  var PAGE_SIZE = 30;
   var BATCH = 25;
   var WEEK = 7 * 24 * 3600 * 1000;
   var REC_KEY = 'libMatchRecords';
@@ -225,6 +227,184 @@
     }).then(parseMatches, function () { return Promise.reject(new Error('识别网络连接失败')); });
   }
 
+  /* ============================================================
+   * 后端仓库目录（GitApps 同款）：GET {CATALOG}search?q=&platform=android
+   *
+   * 这是「目录检索」不是「识别裁决」：返回的是后端索引里的一批仓库，
+   * 带 owner 头像、star、下载数、最新 tag、语言、描述 —— 中文关键词
+   * （如「云析」）也能命中英文仓库（YunX / YunGet / Enji）。
+   * 目录项本身就是后端验证过的仓库，点选即关联，不再二次验证。
+   * ============================================================ */
+
+  function compactQuery(q) { return normalizeName(q); }
+
+  function getJson(url) {
+    if (window.fetch && window.AbortController) {
+      var ctl = new AbortController();
+      var timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 35000);
+      return window.fetch(url, {
+        method: 'GET', headers: { 'Accept': 'application/json' },
+        signal: ctl.signal, credentials: 'omit', cache: 'no-store'
+      }).then(function (r) {
+        clearTimeout(timer);
+        if (r.status === 403 || r.status === 429) throw new Error('目录请求过于频繁或被限流（HTTP ' + r.status + '）');
+        if (r.status < 200 || r.status > 299) throw new Error('目录服务返回 HTTP ' + r.status);
+        return r.text();
+      }, function (e) {
+        clearTimeout(timer);
+        throw new Error('目录网络连接失败：' + ((e && e.message) || e));
+      }).then(function (t) {
+        try { return JSON.parse(t); } catch (e) { throw new Error('目录服务返回的不是 JSON'); }
+      });
+    }
+    return new Promise(function (resolve, reject) {
+      try {
+        var x = new XMLHttpRequest();
+        x.open('GET', url, true);
+        x.setRequestHeader('Accept', 'application/json');
+        x.timeout = 35000;
+        x.onload = function () {
+          if (x.status < 200 || x.status > 299) return reject(new Error('目录服务返回 HTTP ' + x.status));
+          try { resolve(JSON.parse(x.responseText)); } catch (e) { reject(new Error('目录服务返回的不是 JSON')); }
+        };
+        x.onerror = function () { reject(new Error('目录网络连接失败：网络不可达')); };
+        x.ontimeout = function () { reject(new Error('目录网络连接失败：超时')); };
+        x.send();
+      } catch (e) { reject(new Error('目录网络连接失败：' + ((e && e.message) || e))); }
+    });
+  }
+
+  /** 后端目录条目 → 统一候选（字段对齐 _parseBackendRepo）。 */
+  function parseBackendRepo(o) {
+    o = o || {};
+    var own = o.owner || {};
+    var full = String(o.fullName || o.full_name || '');
+    var name = String(o.name || (full.indexOf('/') > 0 ? full.split('/').pop() : ''));
+    var owner = String(own.login || own.name || (full.indexOf('/') > 0 ? full.split('/')[0] : ''));
+    if (!full && owner && name) full = owner + '/' + name;
+    return {
+      owner: owner, repo: name, fullName: full,
+      confidence: 0, source: 'backend',
+      stars: Number(o.stargazersCount || o.stargazers_count || o.stars || 0) || 0,
+      downloads: Number(o.downloadCount || o.download_count || 0) || 0,
+      description: String(o.description || o.desc || ''),
+      avatar: String(own.avatarUrl || own.avatar_url || o.avatarUrl || ''),
+      tag: String(o.latestReleaseTag || o.latest_release_tag || ''),
+      language: String(o.language || ''),
+      homepage: String(o.homepage || ''),
+      hasInstaller: !!(o.hasInstallersAndroid || o.has_installers_android)
+    };
+  }
+
+  function parseGithubRepo(o) {
+    o = o || {};
+    var own = o.owner || {};
+    return {
+      owner: String(own.login || ''), repo: String(o.name || ''),
+      fullName: String(o.full_name || ''), confidence: 0, source: 'github-search',
+      stars: Number(o.stargazers_count || 0) || 0, downloads: 0,
+      description: String(o.description || ''),
+      avatar: String(own.avatar_url || ''), tag: '',
+      language: String(o.language || ''), homepage: '', hasInstaller: false
+    };
+  }
+
+  /** 官方搜索降级：按 GitApps 口径只合并「名称精确命中」，页长 30 不破分页。 */
+  function githubSearchPage(query, page) {
+    var q = String(query || '').trim();
+    if (!q || !window.API || !window.API.get) return Promise.resolve({ items: [], total: 0 });
+    return window.API.get('/search/repositories',
+      { q: q, sort: 'stars', per_page: PAGE_SIZE, page: page || 1 }, { cache: 0 })
+      .then(function (res) {
+        var data = (res && res.data) || {};
+        var items = (data.items || []).map(parseGithubRepo)
+          .filter(function (c) { return c.owner && c.repo; });
+        var qc = compactQuery(q);
+        /* 无精确命中时只保留精确命中，避免中文名搜出一堆无关英文仓库 */
+        if (qc) {
+          var exact = items.filter(function (c) { return compactQuery(c.repo) === qc; });
+          if (exact.length) items = exact.concat(items.filter(function (c) { return compactQuery(c.repo) !== qc; }));
+        }
+        return { items: items.slice(0, PAGE_SIZE), total: Number(data.total_count) || items.length };
+      }, function () { return { items: [], total: 0 }; });
+  }
+
+  /**
+   * 目录搜索主入口 → Promise<{items, total, source}>
+   * 后端优先；失败降级官方搜索，算分/裁决口径不变。
+   */
+  function catalogSearch(query, offset) {
+    var q = String(query || '').trim();
+    var off = Number(offset) || 0;
+    if (!q) return Promise.resolve({ items: [], total: 0, source: 'backend' });
+    var url = CATALOG + 'search?q=' + encodeURIComponent(q)
+      + '&platform=android&limit=' + PAGE_SIZE + '&offset=' + off;
+    return getJson(url).then(function (o) {
+      var raw = (o && (o.items || o.results || o.data)) || [];
+      var items = (Array.isArray(raw) ? raw : []).map(parseBackendRepo)
+        .filter(function (c) { return c.owner && c.repo; });
+      var total = Number(o && (o.totalHits !== undefined ? o.totalHits : o.total)) || items.length;
+      /* 后端没给精确命中时，合并官方搜索里的精确命中（与 GitApps 一致） */
+      var qc = compactQuery(q);
+      var hasExact = items.some(function (c) { return compactQuery(c.repo) === qc; });
+      if (off === 0 && qc && (items.length === 0 || !hasExact)) {
+        return githubSearchPage(q, 1).then(function (g) {
+          var seen = {}; items.forEach(function (c) { seen[c.fullName.toLowerCase()] = 1; });
+          var extra = g.items.filter(function (c) {
+            return compactQuery(c.repo) === qc && !seen[c.fullName.toLowerCase()];
+          }).slice(0, 5);
+          var all = extra.concat(items).slice(0, PAGE_SIZE);
+          return { items: all, total: Math.max(total, all.length), source: 'backend' };
+        });
+      }
+      return { items: items.slice(0, PAGE_SIZE), total: total, source: 'backend' };
+    }, function () {
+      return githubSearchPage(q, Math.floor(off / PAGE_SIZE) + 1).then(function (g) {
+        return { items: g.items, total: g.total, source: 'github-search' };
+      });
+    });
+  }
+
+  /** 把目录项套进本地算分，得到可裁决的候选（目录项本身没有可信度）。 */
+  function catalogCandidates(app, items) {
+    return rankCandidates(app, (items || []).map(function (c) {
+      var x = {}; for (var k in c) if (Object.prototype.hasOwnProperty.call(c, k)) x[k] = c[k];
+      x.confidence = searchScore(app, c);
+      return x;
+    }));
+  }
+
+  /** 目录项点选即关联（搜索结果本身即验证，不再二次查 /repos）。 */
+  function linkCatalog(app, c) {
+    var pkg = app.pkg || app.packageName;
+    var name = app.name || app.appLabel || pkg;
+    if (!c || !c.owner || !c.repo) return Promise.reject(new Error('仓库格式不对'));
+    return window.API.get('/repos/' + c.owner + '/' + c.repo + '/releases/latest', null, { cache: 0 })
+      .then(function (res) {
+        var rel = res && res.data, a = null;
+        var assets = (rel && rel.assets) || [];
+        for (var i = 0; i < assets.length; i++) {
+          if (/\.apk$/i.test(assets[i].name || '')) { a = assets[i]; break; }
+        }
+        if (window.NativeBridge && window.NativeBridge.libAdd) {
+          window.NativeBridge.libAdd(pkg, c.owner, c.repo, name,
+            rel ? String(rel.tag_name || '') : '', a ? a.name : '',
+            a ? String(a.browser_download_url || '') : '');
+        }
+        confirm(pkg, {
+          owner: c.owner, repo: c.repo, confidence: 1, source: c.source || 'backend',
+          stars: c.stars || 0, description: c.description || ''
+        });
+        return { owner: c.owner, repo: c.repo, tag: rel ? String(rel.tag_name || '') : '' };
+      }, function () {
+        if (window.NativeBridge && window.NativeBridge.libAdd) {
+          window.NativeBridge.libAdd(pkg, c.owner, c.repo, name, '', '', '');
+        }
+        confirm(pkg, { owner: c.owner, repo: c.repo, confidence: 1, source: 'backend' });
+        return { owner: c.owner, repo: c.repo, tag: '' };
+      });
+  }
+
   /* ---------- 后端不可达时：官方搜索 + 同一套本地算分 ---------- */
 
   function searchScore(app, r) {
@@ -235,21 +415,10 @@
     return 0.32;
   }
 
+  /** 兼容旧调用：现在改走后端仓库目录，不再用 GitHub 按名字搜。 */
   function fallbackSearch(app, query) {
-    var q = String(query || (app && (app.name || app.appLabel)) || '').trim();
-    if (!q || !window.API || !window.API.get) return Promise.resolve([]);
-    return window.API.get('/search/repositories', { q: q + ' in:name', per_page: 8 }, { cache: 0 })
-      .then(function (res) {
-        var list = (res && res.data && res.data.items) || [];
-        return list.map(function (r) {
-          var c = cand({
-            owner: r.full_name ? r.full_name.split('/')[0] : (r.owner && r.owner.login),
-            repo: r.name, confidence: searchScore(app, r),
-            source: 'github-search', stars: r.stargazers_count, description: r.description
-          });
-          return c;
-        }).filter(function (c) { return c.owner && c.repo; });
-      }, function () { return []; });
+    return catalogSearch(String(query || (app && (app.name || app.appLabel)) || '').trim(), 0)
+      .then(function (r) { return r.items; });
   }
 
   /* ---------- 关联落地 ---------- */
@@ -335,22 +504,48 @@
     });
   }
 
+  /** 只对这一批包名取匿名特征（原生侧按需计算，不再全量扫描拖慢主线程）。 */
+  function withFeatures(batch) {
+    var NB = window.NativeBridge;
+    if (!NB || !NB.libScanFeatures) return batch;
+    try {
+      var pkgs = batch.map(function (a) { return a.pkg || a.packageName; });
+      var arr = JSON.parse(NB.libScanFeatures(JSON.stringify(pkgs)) || '[]');
+      var by = {}; arr.forEach(function (f) { by[f.pkg] = f; });
+      return batch.map(function (a) {
+        var f = by[a.pkg || a.packageName];
+        if (!f) return a;
+        var x = {}; for (var k in a) if (Object.prototype.hasOwnProperty.call(a, k)) x[k] = a[k];
+        ['signingFingerprint', 'installerKind', 'manifestHint', 'lastUpdateTime'].forEach(function (k) {
+          if (f[k] !== undefined && f[k] !== null && f[k] !== '') x[k] = f[k];
+        });
+        return x;
+      });
+    } catch (e) { return batch; }
+  }
+
   function oneBatch(batch, force) {
+    var featured = withFeatures(batch);
     function run() {
-      return externalMatch(batch).then(function (res) {
+      return externalMatch(featured).then(function (res) {
         return { map: res, source: 'external-match' };
       });
     }
     return run().catch(function () {
       return new Promise(function (res) { setTimeout(res, 2000); })
         .then(run).catch(function () {
-          /* 两次都失败：降级到官方搜索，逐条独立出候选，不空转 */
-          return Promise.all(batch.map(function (a) {
-            return fallbackSearch(a).then(function (cs) { return { app: a, cs: cs }; });
+          /* 两次都失败：降级到后端目录（再兜到官方搜索），逐条独立出候选 */
+          return Promise.all(featured.map(function (a) {
+            return catalogSearch(a.name || a.appLabel || a.pkg, 0).then(function (r) {
+              return { app: a, cs: catalogCandidates(a, r.items), source: r.source };
+            });
           })).then(function (pairs) {
-            var map = {};
-            pairs.forEach(function (p) { map[p.app.pkg || p.app.packageName] = p.cs; });
-            return { map: map, source: 'github-search' };
+            var map = {}, src = 'github-search';
+            pairs.forEach(function (p) {
+              map[p.app.pkg || p.app.packageName] = p.cs;
+              if (p.source === 'backend') src = 'backend';
+            });
+            return { map: map, source: src };
           });
         });
     }).then(function (r) {
@@ -406,17 +601,25 @@
     return step();
   }
 
-  /** 进应用库页时跑一轮：10 分钟节流、不阻塞渲染、失败静默。 */
+  /** 进应用库页时跑一轮：10 分钟节流、首帧后再扫、失败静默。
+      用 libScanLite（不逐包算签名指纹）并放到 setTimeout(0)，
+      避免同步桥调用把列表渲染和弹层卡住。 */
   function autoRun() {
     if (!autoEnabled()) return Promise.resolve();
     var now = Date.now();
     if (now - (Number(get(LAST_KEY, 0)) || 0) < THROTTLE) return Promise.resolve();
-    var apps = [];
-    try { apps = JSON.parse((window.NativeBridge && window.NativeBridge.libScan && window.NativeBridge.libScan()) || '[]'); }
-    catch (e) { apps = []; }
-    if (!apps.length) return Promise.resolve();
-    return recognize(apps, { autoApply: true }).then(function (r) { return r; },
-      function () { return { count: 0, auto: 0, error: '' }; });
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        var NB = window.NativeBridge, apps = [];
+        try {
+          var fn = NB && (NB.libScanLite || NB.libScan);
+          apps = JSON.parse((fn ? fn.call(NB) : '') || '[]');
+        } catch (e) { apps = []; }
+        if (!apps.length) return resolve({ count: 0, auto: 0, error: '' });
+        recognize(apps, { autoApply: true }).then(function (r) { resolve(r); },
+          function () { resolve({ count: 0, auto: 0, error: '' }); });
+      }, 0);
+    });
   }
 
   window.LibMatch = {
@@ -429,6 +632,11 @@
     skip: skip, unlink: unlink, confirm: confirm,
     postJson: postJson, parseMatches: parseMatches, candidateBody: candidateBody,
     externalMatch: externalMatch, fallbackSearch: fallbackSearch, searchScore: searchScore,
+    CATALOG: CATALOG, PAGE_SIZE: PAGE_SIZE, getJson: getJson,
+    parseBackendRepo: parseBackendRepo, parseGithubRepo: parseGithubRepo,
+    compactQuery: compactQuery, githubSearchPage: githubSearchPage,
+    catalogSearch: catalogSearch, catalogCandidates: catalogCandidates, linkCatalog: linkCatalog,
+    withFeatures: withFeatures,
     verifyRepo: verifyRepo, addToLibrary: addToLibrary, applyAuto: applyAuto,
     linkManually: linkManually, targets: targets, recognize: recognize, autoRun: autoRun
   };

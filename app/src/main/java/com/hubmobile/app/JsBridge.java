@@ -7970,6 +7970,28 @@ public class JsBridge {
         }
     }
 
+    /** 轻量枚举（不逐包算签名指纹），给自动识别用，避免卡住 WebView 主线程。 */
+    @JavascriptInterface
+    public String libScanLite() {
+        try {
+            return lib().scan();
+        } catch (Throwable t) {
+            Diag.caught(Diag.NATIVE, t);
+            return "[]";
+        }
+    }
+
+    /** 按需取一批包名的匿名特征，external-match 用；入参是包名 JSON 数组。 */
+    @JavascriptInterface
+    public String libScanFeatures(String pkgsJson) {
+        try {
+            return lib().scanFeatures(pkgsJson);
+        } catch (Throwable t) {
+            Diag.caught(Diag.NATIVE, t);
+            return "[]";
+        }
+    }
+
     @JavascriptInterface
     public boolean libAdd(String pkg, String owner, String repo, String name,
                           String tag, String asset, String url) {

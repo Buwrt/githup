@@ -1287,3 +1287,21 @@ html[data-motion="off"] .mt-status.spinning .mt-spin { animation: none; }
 .mt-fb .btn { flex: 1 1 44%; min-width: 44%; }
 html[data-theme="dark"] .mt-ico { background: var(--canvas-inset); }
 html[data-theme="dark"] .mt-clear { background: var(--canvas-inset); }
+
+
+/* ---------- 23. 后端仓库目录卡片 ----------
+   与 GitApps 目录列表同形：作者头像（虚线框与应用图标区分）、
+   owner/repo 蓝链、描述两行截断、★/↓/tag/语言 chips、可信度与来源。
+   不新增磨砂、不新增渐变。 */
+.mt-avatar { width: 40px; height: 40px; border-radius: 999px; object-fit: cover;
+  border: 1px dashed var(--accent); display: block; }
+.mt-avatar-fb { display: inline-flex; align-items: center; justify-content: center;
+  color: var(--accent); background: var(--accent-subtle); }
+.mt-full { color: var(--accent); font-size: 12px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.mt-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 3px 0; }
+.mt-chip { display: inline-block; padding: 2px 8px; border-radius: 999px;
+  background: var(--btn-bg); color: var(--fg-muted); font-size: 11px; }
+.mt-chip-tag { background: var(--accent-subtle); color: var(--accent); }
+.mt-opt .opt-ico { flex: none; }
+html[data-theme="dark"] .mt-chip { background: var(--canvas-inset); }
