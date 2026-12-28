@@ -1318,5 +1318,4 @@ html[data-theme="dark"] .mt-chip { background: var(--canvas-inset); }
   background: var(--btn-bg); color: var(--fg-muted);
   border-radius: var(--mx-r3, 8px); -webkit-tap-highlight-color: transparent; }
 .lib-clr[hidden], #lib-go[hidden] { display: none; }
-.lib-hint { margin-top: -4px; }
 html[data-theme="dark"] .lib-clr { background: var(--canvas-inset); }

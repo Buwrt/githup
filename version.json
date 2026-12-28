@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1445751,
-  "sha256": "c551c87ec770ce543198ad70c3819728e2d916c836c2c56b454521fd737ccc31",
-  "src_sha256": "6639b08920f54b0b4f39f8a579c69b79c17e1168d00003976f6f6f7c11f6743e",
-  "notes": "githup v1.2.21（同版本换包）；应用库「搜索应用」改成「搜索」页同款算法：输入框固定不重建、结果只重画 #lib-list；compositionstart/end 保护手写与中文输入法，组字期间不搜不过滤，写完（compositionend）或点「搜索」/回车才提交；打字 900ms 防抖、按钮显隐跟手；回车与搜索按钮提交时主动 blur 收键盘，清除只清不搜且保持焦点，折叠分组也不整页重绘。修掉「手写一个字符或数字、手写键盘自动消失」与「没写完就搜索出一片空白」：根因是旧 oninput 直接 render() 整页 innerHTML 换掉 input 节点导致失焦。新增 CSS 第 24 节搜索栏、3 条英文词条；后端仓库目录检索、卡顿修复、整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）全部原样。规则 351 → 358（全站 1048 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1445603,
+  "sha256": "08a0682a0d372177ebd63d46be774094c6eeddaf326b1fbca44b0deb232bb673",
+  "src_sha256": "b1b6f7f7b3665474d155e54804badcf693d151753db63bdef79b129b6f5ce108",
+  "notes": "githup v1.2.21（同版本换包）；去掉应用库搜索栏下方「手写或中文输入不会边写边搜；写完或点「搜索」再开始」这行说明文字，连带清掉它的 CSS 规则与英文词条。搜索行为本身完全不变：输入框固定不重建、结果只重画 #lib-list、composition 组字保护、900ms 防抖、回车/搜索按钮提交并收键盘、清除保持焦点。后端仓库目录检索、卡顿修复、整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）全部原样。规则 358 → 357（全站 1047 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

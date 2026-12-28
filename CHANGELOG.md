@@ -393,6 +393,15 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
 - 验证：搜索交互 36 项（composition 中不过滤、节点不换、焦点不丢、防抖、
   Enter/按钮提交、清除、折叠、静态检查）、第 18 节 26 项回归、
   Chromium 浅/深搜索栏冒烟全过。
+- **去掉应用库搜索栏下方的说明文字**
+  · 删掉 `<div class="mg-manage-note lib-hint">` 那行提示、CSS `.lib-hint` 规则
+    与对应英文词条；搜索栏恢复干净的一行输入框。
+  · 只改展示，行为一字不动：composition 保护、900ms 防抖、局部重绘、
+    Enter/按钮提交收键盘、清除保持焦点全部保留。
+- 只改 `js/page-library.js`、`css/miuix.css` 第 24 节、`js/i18n-strings.js`；
+  规则 358 → 357（全站 1047 条），guard 42 条，不新增磨砂与渐变；
+  主体与整体算法（下载换道、SHA 校验、静默更新、版本号裁决、日志清理）未动。
+- 验证：搜索交互 37 项、第 18 节 26 项回归、Chromium 浅/深搜索栏冒烟全过。
 
 ---
 

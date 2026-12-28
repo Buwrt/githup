@@ -1266,8 +1266,6 @@
             window.icon('x', 16) + '</button>' +
           '<button class="btn sm" id="lib-go">' + window.I18n.t('搜索') + '</button>' +
         '</div>' +
-        '<div class="mg-manage-note lib-hint">' +
-          U.esc(window.I18n.t('手写或中文输入不会边写边搜；写完或点「搜索」再开始')) + '</div>' +
         '<div id="lib-list"></div></div>';
       paintList();
       bindSearch();

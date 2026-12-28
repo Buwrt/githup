@@ -2366,7 +2366,6 @@
   "「更多」固定在最后，不参与排序与隐藏。": "More stays last and cannot be reordered or hidden.",
   "为 ": "Find repo for ",
   "清除搜索": "Clear search",
-  "手写或中文输入不会边写边搜；写完或点「搜索」再开始": "Handwriting / Chinese input won't search while composing; commit when done or tap Search",
   "换个关键词，或点清除重新看全部": "Try another keyword, or clear to see all",
   "找到 ": "Found ",
   " 个仓库，点选即关联": " repos, tap to link",
