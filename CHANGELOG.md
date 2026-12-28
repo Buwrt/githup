@@ -402,6 +402,27 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
   规则 358 → 357（全站 1047 条），guard 42 条，不新增磨砂与渐变；
   主体与整体算法（下载换道、SHA 校验、静默更新、版本号裁决、日志清理）未动。
 - 验证：搜索交互 37 项、第 18 节 26 项回归、Chromium 浅/深搜索栏冒烟全过。
+- **文件树图片改本地 data URI + 目录预取（第 25 节）**
+  · 症状：在 NIX769/githup-miuix 的 preview/ 目录点开 png，
+    出现一张孤零零的破图，怎么等都出不来；README 里的图却正常。
+  · 根因：文件页直接 `<img src="raw.githubusercontent.com/...">`，
+    该域名常被解析到 127.0.0.1；Java ImageProxy 只在磁盘缓存命中或
+    需令牌时接手，而文件树图片从未调过 prefetchImages，缓存必空 → 放行 → 裂图。
+    README 的图能显示，是 md.js 把它们换成了本地 data URI。
+  · `RepoImage` 模块：进目录后台延后 400ms、限量 8 张、单张 ≤2MB，
+    低并发预取并按 `owner/repo@ref:path` 存内存 LRU（12 张 / 6MB 上限）；
+    同步把 raw 地址交给 `NativeBridge.prefetchImages` 填 ImageProxy 磁盘缓存；
+  · 列表图片行挂 data-imgkey，取回后 `.file-ico` 换成 22px `.file-thumb`；
+  · `showImageFile`：命中缓存这一帧就贴 data URI（零网络 = 打开瞬间）；
+    未命中依次走 `/contents` → `/git/blobs/{sha}` → `Native.httpB64`，
+    全失败给中文错误卡 + 重试 + 用浏览器打开；点图看大图与保存也用 data URI；
+  · 不改下载 / 分享 / 编辑 / 路由 / 台账任何一条既有链路。
+- 只改 `js/page-repo.js`、`css/miuix.css` 第 25 节、`js/i18n-strings.js` 8 条词条；
+  规则 357 → 366（全站 1056 条），guard 42 条，不新增磨砂与渐变；
+  主体与整体算法（下载换道、SHA 校验、静默更新、版本号裁决、日志清理）未动。
+- 验证：图片交互 29 项（目录预取 / 缩略图 / 缓存命中零请求 / 三通道兜底 /
+  中文错误态 / 静态检查）、搜索交互 37 项、第 18 节 26 项回归、
+  Chromium 浅/深图片页冒烟全过。
 
 ---
 

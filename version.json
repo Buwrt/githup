@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1445603,
-  "sha256": "08a0682a0d372177ebd63d46be774094c6eeddaf326b1fbca44b0deb232bb673",
-  "src_sha256": "b1b6f7f7b3665474d155e54804badcf693d151753db63bdef79b129b6f5ce108",
-  "notes": "githup v1.2.21（同版本换包）；去掉应用库搜索栏下方「手写或中文输入不会边写边搜；写完或点「搜索」再开始」这行说明文字，连带清掉它的 CSS 规则与英文词条。搜索行为本身完全不变：输入框固定不重建、结果只重画 #lib-list、composition 组字保护、900ms 防抖、回车/搜索按钮提交并收键盘、清除保持焦点。后端仓库目录检索、卡顿修复、整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）全部原样。规则 358 → 357（全站 1047 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1450455,
+  "sha256": "c1a3488147752f689973ead18855837c64109c3aafc2980364c44dd07cd43b2e",
+  "src_sha256": "f2229d7d904a86e9f290ba701a2582fbc876ce52077535915255f9330a8e6b16",
+  "notes": "githup v1.2.21（同版本换包）；文件树里的图片改成「打开瞬间就能看」。根因：文件页原来直接 `<img src=\"https://raw.githubusercontent.com/...\">`，该域名在国内常被解析到 127.0.0.1，而 Java ImageProxy 只在磁盘缓存命中或需要令牌时接手，文件树图片从未进过预热名单，于是必然放行 → 破图。本轮：进目录时后台限量预取前 8 张图（走原生网络栈 / 官方 REST），按 owner/repo@ref:path 存进内存 LRU 并同步给 ImageProxy 磁盘缓存；列表行显示小缩略图；点开文件命中缓存即零网络贴 data URI，未命中则 /contents → /git/blobs → 原生 httpB64 三路兜底，全程不让 WebView 直连 raw 域名；点图看大图与保存同样用 data URI；全失败给中文错误卡 + 重试 + 用浏览器打开。新增 CSS 第 25 节、8 条英文词条；整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）全部原样。规则 357 → 366（全站 1056 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

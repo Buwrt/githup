@@ -15,41 +15,55 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`08a0682a0d372177ebd63d46be774094c6eeddaf326b1fbca44b0deb232bb673`
-- APK 大小：`1445603` B
-- 源码指纹 `src_sha256`：`b1b6f7f7b3665474d155e54804badcf693d151753db63bdef79b129b6f5ce108`
+- APK SHA-256：`c1a3488147752f689973ead18855837c64109c3aafc2980364c44dd07cd43b2e`
+- APK 大小：`1450455` B
+- 源码指纹 `src_sha256`：`f2229d7d904a86e9f290ba701a2582fbc876ce52077535915255f9330a8e6b16`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**去掉应用库搜索栏下方的说明文字**
+**文件树图片改本地 data URI + 目录预取（第 25 节）**
 
 ### 需求
 
-不显示「手写或中文输入不会边写边搜；写完或点「搜索」再开始」这一行字。
+在 NIX769/githup-miuix 的 preview/ 目录点开 png，出现破图，打开瞬间看不了；
+README 里的图却正常。要让文件树里的图片也能瞬间显示。
+
+### 根因
+
+文件页原来直接 `<img src="https://raw.githubusercontent.com/...">`；
+该域名在国内常被解析到 127.0.0.1，WebView 自取必裂。Java ImageProxy 只在
+磁盘缓存命中或需要令牌时接手，而文件树图片从未进过预热名单 → 必然放行。
+README 的图能显示，是因为 md.js 会把它们换成本地 data URI。
 
 ### 改法
 
-- `js/page-library.js`：删掉 `<div class="mg-manage-note lib-hint">` 提示行；
-- `css/miuix.css`：删掉 `.lib-hint` 规则；
-- `js/i18n-strings.js`：删掉对应英文词条。
+- `js/page-repo.js`：新增 `RepoImage` 模块（内存 LRU 12 张 / 6MB）；
+  进目录延后 400ms、限量 8 张、单张 ≤2MB 低并发预取，
+  按 `owner/repo@ref:path` 缓存，并同步 `NativeBridge.prefetchImages` 填磁盘缓存；
+  图片行挂 `data-imgkey`，取回后换成 22px `.file-thumb` 缩略图；
+  `showImageFile` 命中缓存零网络贴 data URI，未命中依次走
+  `/contents` → `/git/blobs/{sha}` → `Native.httpB64`，
+  全失败给中文错误卡 + 重试 + 用浏览器打开；点图看大图与保存同样用 data URI；
+- `css/miuix.css` 第 25 节：`.repo-img` / `.repo-img-stage` / 加载态 / 错误态 / `.file-thumb`；
+- `js/i18n-strings.js` 8 条英文词条。
 
-### 行为完全不变
+### 主体与整体算法
 
-输入框固定不重建、只重画 `#lib-list`、composition 组字保护、900ms 防抖、
-回车 / 点搜索提交并收键盘、清除保持焦点、折叠分组不整页重绘；
-第 16/17/18/19/20/21/22/23/24 节其余优化、后端仓库目录检索、卡顿修复、
-整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、
-Release 窗口多信号裁决）全部原样。
+下载 / 分享 / 编辑 / 路由 / 台账字段、下载换道、SHA 与 guard 校验、
+静默更新比对、版本号裁决、日志清理、Release 窗口与多信号裁决全部不变；
+第 16/17/18/19/20/21/22/23/24 节能力、后端仓库目录检索、卡顿修复、
+应用库搜索手写保护全部保留。
 
 ### 性能
 
-规则 358 → 357，全站 1047 条；guard 42 条；不新增 `backdrop-filter`、渐变。
+规则 357 → 366，全站 1056 条；guard 42 条；不新增 `backdrop-filter`、渐变；
+预取延后且限量，不与首屏列表抢主线程。
 
 ### 验证
 
-搜索交互 37 项、第 18 节 26 项 computed-style 回归、
-Chromium 浅/深搜索栏冒烟全过。
+图片交互 29 项、搜索交互 37 项、第 18 节 26 项 computed-style 回归、
+Chromium 浅/深图片页冒烟全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

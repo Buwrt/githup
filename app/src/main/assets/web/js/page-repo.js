@@ -1035,6 +1035,7 @@
              data-fsha  —— 文件的 blob sha，DELETE contents 必须带上，
                            相当于「我删的是这一版」的乐观锁 */
         return '<button class="file-row" data-go="' + U.esc(target) + '"' +
+          (RepoImage.isImage(e.name) ? ' data-imgkey="' + U.esc(RepoImage.key(repo.full_name, ref, full)) + '"' : '') +
           ' data-i="' + i + '" data-fpath="' + U.esc(full) + '"' +
           ' data-ftype="' + (isDir ? 'dir' : 'file') + '"' +
           ' data-fsha="' + U.esc(e.sha || '') + '">' +
@@ -1072,6 +1073,9 @@
       }
 
       box.insertAdjacentHTML('beforeend', html);
+      /* 图片预取：进目录就把前几张灌进内存，点开文件时零网络出图 */
+      RepoImage.prefetch(repo, ref, path, entries);
+      RepoImage.paintAllThumbs();
       bindSyncForkBanner(repo, box);
       window.bindRepoCards(box);
       /* 长按文件/文件夹弹出管理菜单（删除、重命名、下载…）。
@@ -1100,6 +1104,191 @@
         : UI.errorBox(e));
     });
   }
+
+  /* ============================================================
+   * 第 25 节：文件树图片「打开瞬间就能看」
+   *
+   * 根因：文件页原来直接 `<img src="https://raw.githubusercontent.com/...">`。
+   * 这个域名在国内常被解析到 127.0.0.1，WebView 自己拉就是一张破图；
+   * 而 Java 的 ImageProxy 只在**磁盘缓存命中**或**需要令牌**时才接手，
+   * 文件树里的图片从来没进过预热名单，缓存必然是空的 → 放行 → 裂图。
+   * README 的图之所以能显示，是因为 md.js 会把它们换成本地 data URI。
+   *
+   * 这里给文件树补上同一套待遇，并且再进一步：
+   *   · 进目录时后台预取前几张图的字节（走原生网络栈 / 官方 REST），
+   *     按 `owner/repo@ref:path` 存进内存 LRU；
+   *   · 点开文件时命中缓存 → 零网络，直接贴 data URI，真正「瞬间」；
+   *   · 未命中则三条通道依次兜底：/contents → /git/blobs → 原生 httpB64，
+   *     全程不经 WebView 直连 raw 域名；
+   *   · 列表里的图片行同步换成小缩略图，滑到之前就已经在内存里了。
+   *
+   * 不碰下载 / 分享 / 校验 / 更新任何一条既有链路。
+   * ============================================================ */
+  var RepoImage = (function () {
+    var MAX_KEEP = 12;                 // 内存里最多留 12 张
+    var MAX_CHARS = 6 * 1024 * 1024;  // base64 总字符上限，别把 WebView 撑爆
+    var PREFETCH_MAX = 8;             // 一个目录最多预取 8 张
+    var MAX_SINGLE = 2 * 1024 * 1024;// 单张超过 2MB 不预取，点开时再拉
+    var cache = Object.create(null);  // key -> { uri, chars, mime, size, at }
+    var inflight = Object.create(null); // key -> Promise<uri>
+    var chars = 0;
+
+    var EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+      gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp',
+      svg: 'image/svg+xml', ico: 'image/x-icon', avif: 'image/avif' };
+
+    function key(full, ref, path) { return full + '@' + ref + ':' + path; }
+    function isImage(name) { return /\.(?:png|jpe?g|gif|svg|webp|bmp|ico|avif)$/i.test(name || ''); }
+    function extMime(name) {
+      var m = String(name).match(/\.([a-z0-9]+)$/i);
+      return (m && EXT[m[1].toLowerCase()]) || 'application/octet-stream';
+    }
+    /** base64 前缀就是魔数，响应头不带 Content-Type 时靠它别把 SVG 认成二进制 */
+    function sniff(b64) {
+      if (/^iVBORw0KGgo/.test(b64)) return 'image/png';
+      if (/^\/9j\//.test(b64)) return 'image/jpeg';
+      if (/^R0lGOD/.test(b64)) return 'image/gif';
+      if (/^UklGR/.test(b64)) return 'image/webp';
+      if (/^PHN2Zy/.test(b64) || /^PD94bW/.test(b64)) return 'image/svg+xml';
+      return '';
+    }
+    function clean(b64) { return String(b64 || '').replace(/\s/g, ''); }
+    function uriOf(name, b64) {
+      var c = clean(b64);
+      if (!c) return '';
+      return 'data:' + (sniff(c) || extMime(name)) + ';base64,' + c;
+    }
+
+    function put(k, uri, size) {
+      if (!uri) return uri;
+      if (cache[k]) { chars -= cache[k].chars; }
+      var rec = { uri: uri, chars: uri.length, mime: uri.slice(5, uri.indexOf(';')),
+                  size: size || 0, at: Date.now() };
+      cache[k] = rec; chars += rec.chars;
+      /* 简单 LRU：按时间踢最旧的，直到回到两道限额内 */
+      var ks = Object.keys(cache);
+      while (ks.length > MAX_KEEP || chars > MAX_CHARS) {
+        var old = ks.reduce(function (a, b) { return cache[a].at < cache[b].at ? a : b; }, ks[0]);
+        if (old === k && ks.length === 1) break;
+        chars -= cache[old].chars; delete cache[old];
+        ks = Object.keys(cache);
+      }
+      return uri;
+    }
+    function get(k) { var r = cache[k]; if (r) r.at = Date.now(); return r ? r.uri : ''; }
+
+    /** 三条通道，依次兜底；全都走原生网络栈，不让 WebView 碰 raw 域名 */
+    function fetchOne(repo, ref, path) {
+      var full = repo.full_name, enc = encodePath(path);
+      return window.API.get('/repos/' + full + '/contents/' + enc, { ref: ref }, { cache: 60000 })
+        .then(function (r) {
+          var f = r && r.data;
+          if (f && f.content) return { uri: uriOf(path, f.content), size: f.size || 0, sha: f.sha || '' };
+          /* /contents 对大文件不给 content，但给了 blob sha —— 换 git/blobs */
+          var sha = f && f.sha;
+          if (!sha) throw new Error(window.I18n.t('文件内容为空'));
+          return window.API.get('/repos/' + full + '/git/blobs/' + sha, null, { cache: 60000 })
+            .then(function (b) {
+              var d = b && b.data;
+              return { uri: uriOf(path, d && d.content), size: (d && d.size) || 0, sha: sha };
+            });
+        })
+        .catch(function (e) {
+          /* 最后一路：原生 httpB64 直取 raw（与 md.js 的图片通道同一条） */
+          if (!window.Native || typeof window.Native.httpB64 !== 'function') throw e;
+          var url = 'https://raw.githubusercontent.com/' + full + '/' +
+            encodeURIComponent(ref) + '/' + enc;
+          var t = (window.API && window.API.getToken) ? window.API.getToken() : '';
+          return window.Native.httpB64(url,
+            t ? { Authorization: 'Bearer ' + t, Accept: '*/*' } : { Accept: '*/*' })
+            .then(function (res) {
+              if (!res || res.status !== 200 || !res.body) throw new Error('HTTP ' + (res && res.status));
+              return { uri: uriOf(path, res.body), size: 0, sha: '' };
+            });
+        });
+    }
+
+    function load(repo, ref, path) {
+      var k = key(repo.full_name, ref, path);
+      var hit = get(k);
+      if (hit) return { hit: hit, promise: Promise.resolve(hit) };
+      if (inflight[k]) return { hit: '', promise: inflight[k] };
+      var p = fetchOne(repo, ref, path).then(function (o) {
+        if (!o.uri) throw new Error(window.I18n.t('图片数据为空'));
+        return put(k, o.uri, o.size);
+      }).then(function (uri) { delete inflight[k]; return uri; },
+        function (e) { delete inflight[k]; throw e; });
+      inflight[k] = p;
+      return { hit: '', promise: p };
+    }
+
+    /** 目录渲染完调用：限量、延后、低并发地灌内存缓存，并顺手填 ImageProxy 磁盘缓存 */
+    function prefetch(repo, ref, dirPath, entries) {
+      if (!entries || !entries.length) return;
+      var full = repo.full_name;
+      var picks = [];
+      for (var i = 0; i < entries.length && picks.length < PREFETCH_MAX; i++) {
+        var e = entries[i];
+        if (!e || e.type !== 'file' || !isImage(e.name) || (e.size || 0) > MAX_SINGLE) continue;
+        var p = String(e.path || e.name || '');
+        if (dirPath && p.indexOf(dirPath + '/') !== 0) p = dirPath + '/' + p;
+        picks.push({ path: p, name: e.name, size: e.size || 0 });
+      }
+      if (!picks.length) return;
+      /* 磁盘缓存也填一份：README / 议题里若引用同一张图，快车道能直接命中 */
+      try {
+        if (window.NativeBridge && window.NativeBridge.prefetchImages) {
+          window.NativeBridge.prefetchImages(JSON.stringify(picks.map(function (x) {
+            return 'https://raw.githubusercontent.com/' + full + '/' +
+              encodeURIComponent(ref) + '/' + encodePath(x.path);
+          })));
+        }
+      } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
+      /* 让首屏列表先画完再动，别和它抢主线程 */
+      setTimeout(function () {
+        var i2 = 0;
+        function step() {
+          if (i2 >= picks.length) return;
+          var x = picks[i2++];
+          var k = key(full, ref, x.path);
+          if (get(k)) return step();
+          load(repo, ref, x.path).promise.then(function () { paintThumb(k); },
+            function () {}).then(function () { setTimeout(step, 60); });
+        }
+        step();
+      }, 400);
+    }
+
+    /** 预取回来后，把文件行左侧的通用图标换成缩略图（只换内存里已有的） */
+    function paintThumb(k) {
+      var uri = get(k);
+      if (!uri) return;
+      var rows = document.querySelectorAll('#flist .file-row[data-imgkey]');
+      var row = null;
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].getAttribute('data-imgkey') === k) { row = rows[i]; break; }
+      }
+      if (!row || !row.isConnected) return;
+      var ico = row.querySelector('.file-ico');
+      if (!ico || ico.querySelector('img')) return;
+      var img = document.createElement('img');
+      img.className = 'file-thumb'; img.alt = ''; img.loading = 'lazy'; img.src = uri;
+      ico.innerHTML = ''; ico.appendChild(img);
+    }
+    function paintAllThumbs() {
+      var rows = document.querySelectorAll('#flist .file-row[data-imgkey]');
+      for (var i = 0; i < rows.length; i++) paintThumb(rows[i].getAttribute('data-imgkey'));
+    }
+
+    return { key: key, isImage: isImage, extMime: extMime, load: load,
+             get: get, put: put, prefetch: prefetch,
+             paintThumb: paintThumb, paintAllThumbs: paintAllThumbs,
+             rawUrl: function (full, ref, path) {
+               return 'https://raw.githubusercontent.com/' + full + '/' +
+                 encodeURIComponent(ref) + '/' + encodePath(path);
+             } };
+  })();
 
   function encodePath(p) { return String(p || '').split('/').map(encodeURIComponent).join('/'); }
 
@@ -1634,6 +1823,70 @@
     if (startInSrc) paintSource(); else paintRender();
   }
 
+  /** 文件页的图片视图：缓存命中零网络；否则三条原生通道兜底 + 中文错误态 */
+  var imgSeq = 0;
+  function showImageFile(repo, ref, path, box, name) {
+    var body = UI.$('#fbody', box);
+    if (!body) return;
+    var seq = ++imgSeq;
+    var k = RepoImage.key(repo.full_name, ref, path);
+
+    function alive() { return seq === imgSeq && box.isConnected !== false; }
+
+    function show(uri, cached) {
+      if (!alive()) return;
+      body.innerHTML = '<div class="repo-img-box">' +
+        '<div class="repo-img-stage"><img class="repo-img" alt="' + U.esc(name) + '"></div>' +
+        '<div class="repo-img-note">' + U.esc(name) + ' · ' + U.esc(RepoImage.extMime(name)) +
+        (cached ? ' · ' + U.esc(window.I18n.t('已缓存')) : '') + '</div></div>';
+      var img = body.querySelector('.repo-img');
+      img.src = uri;                       // data URI，不经过任何外部域名
+      img.onclick = function () { if (window.UI) UI.viewImage(uri); };
+      /* 缓存刚落地时，列表里那枚缩略图也顺手补上 */
+      RepoImage.paintThumb(k);
+    }
+
+    function fail(e) {
+      if (!alive()) return;
+      var msg = (e && e.message) || '';
+      body.innerHTML = '<div class="card repo-img-err">' +
+        '<div class="repo-img-err-t">' + window.icon('file-media', 22) +
+        U.esc(window.I18n.t('图片加载失败')) + '</div>' +
+        '<div class="muted tiny">' + U.esc(window.I18n.t('图片走的是原生网络通道；仍失败可重试或换浏览器打开')) + '</div>' +
+        (msg ? '<div class="muted tiny mono">' + U.esc(msg.slice(0, 120)) + '</div>' : '') +
+        '<div class="rowflex repo-img-err-b">' +
+        '<button class="btn sm" id="ri-retry">' + U.esc(window.I18n.t('重试')) + '</button>' +
+        '<button class="btn sm" id="ri-browser">' + U.esc(window.I18n.t('用浏览器打开')) + '</button>' +
+        '</div></div>';
+      var rt = UI.$('#ri-retry', body);
+      if (rt) rt.onclick = function () { run(true); };
+      var br = UI.$('#ri-browser', body);
+      if (br) br.onclick = function () {
+        var u = RepoImage.rawUrl(repo.full_name, ref, path);
+        if (window.NativeBridge && window.NativeBridge.openExternal) NativeBridge.openExternal(u);
+        else window.open(u, '_blank');
+      };
+    }
+
+    function run(force) {
+      if (!alive()) return;
+      if (!force) {
+        body.innerHTML = '<div class="repo-img-box repo-img-loading">' +
+          '<div class="spinner"></div><div class="muted tiny">' +
+          U.esc(window.I18n.t('正在加载图片…')) + '</div></div>';
+      } else {
+        body.innerHTML = '<div class="repo-img-box repo-img-loading">' +
+          '<div class="spinner"></div><div class="muted tiny">' +
+          U.esc(window.I18n.t('正在重新加载…')) + '</div></div>';
+      }
+      var r = RepoImage.load(repo, ref, path);
+      /* 命中：这一帧就出图，不排网络请求 */
+      if (r.hit) { show(r.hit, true); return; }
+      r.promise.then(function (uri) { show(uri, false); }, fail);
+    }
+    run(false);
+  }
+
   function showFile(repo, ref, path, box, startInSrc) {
     var name = path.split('/').pop();
     /* 看文件的人才是最需要换分支的那一批 —— 原来这枚按钮只长在目录页的
@@ -1709,11 +1962,7 @@
       });
     }
 
-    if (isImage) {
-      var url = 'https://raw.githubusercontent.com/' + repo.full_name + '/' + encodeURIComponent(ref) + '/' + encodePath(path);
-      UI.$('#fbody', box).innerHTML = '<div style="padding:14px;text-align:center"><img src="' + U.esc(url) + '" style="max-width:100%" onclick="window.UI.viewImage(this.src)"></div>';
-      return;
-    }
+    if (isImage) { showImageFile(repo, ref, path, box, name); return; }
 
     /* .md 一律走双态容器；?view=src（README 卡片上的「查看源码」）决定落地在
        哪一边，其余入口（README 里的语言切换、目录里点 .md）默认渲染态 —— 官网同款。 */
