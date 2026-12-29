@@ -2304,6 +2304,21 @@
   }
   window.needLogin = needLogin;
 
+  /* ── 补回：搜索块回退到 1.2.20 时，这一份定义恰好落在「搜索」块的尾部，
+     跟着一起被换回了旧版；但块外 P.feed 的「我的仓库」排序/显示仍调用它。
+     不补回来，首页动态会抛 repoActivity is not defined。
+     放在 IIFE 末尾靠函数声明提升生效，搜索块本身保持 1.2.20 原字节不变。 */
+  function repoActivity(r) {
+    if (!r) return '';
+    var p = r.pushed_at ? Date.parse(r.pushed_at) : 0;
+    var u = r.updated_at ? Date.parse(r.updated_at) : 0;
+    if (!isFinite(p)) p = 0;
+    if (!isFinite(u)) u = 0;
+    return u > p ? (r.updated_at || r.pushed_at || '')
+                 : (r.pushed_at || r.updated_at || '');
+  }
+  window.repoActivity = repoActivity;
+
   UI.errorBox = function (e) {
     return '<div class="empty">' + window.icon('alert', 36) + '<div class="t">' + U.esc(e.message || '加载失败') + '</div>' +
       '<div class="d">' + (e.rateLimited ? 'API 调用频率已达上限，登录可提升到 5000 次/小时。' : e.status === 401 ? '令牌无效，请重新登录。' : '请检查网络后下拉重试。') + '</div>' +

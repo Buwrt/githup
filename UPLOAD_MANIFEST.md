@@ -15,9 +15,9 @@
 ## 本版产物
 
 - 版本 `1.2.22` / `versionCode 1002022` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`ddb14897f2f67bb7e91c790580fafaa9c9fca9b3ec594761325b30586318a49d`
-- APK 大小：`1453375` B
-- 源码指纹 `src_sha256`：`69da1bc05d5481fd293a2c8ec1b2f27dd01d1ee3ae1218a94af9b8b916efc982`
+- APK SHA-256：`76713c8bc9d49b1f603df9d10fd7e090a6bf7363c73310a6d08a1715b0c53574`
+- APK 大小：`1453703` B
+- 源码指纹 `src_sha256`：`11ab7f1811280f8d7efc18ecd5b55a50a74e7633a6f81614743ac4e03728faca`
 - 官方签名证书未变（可直接覆盖安装）
 
 ## 本轮内容
