@@ -1587,7 +1587,16 @@
        * 边打字边搜只会把并发配额和线程都占满，后面的请求全在排队，
        * 结果是「越打越慢」。宁可等手停下来再发一次。
        * 另外至少 3 个字才触发，两个字以内的搜索命中太宽、也没意义。 */
+      /* 中文手写 / 拼音 / 笔画输入法在组字期间会不停触发 input。
+         以前没有组字保护：每停一下（900ms 防抖）就发一次搜索、刷一次骨架，
+         一次「底部导航UI」被拆成好几次搜索；后发的把先发的全判成过期，
+         只要最后一次没接上（限流 / 超时 / 切页），骨架就永远停在那儿。
+         跟应用库搜索那轮一样：组字中不联网，写完（compositionend）才算数。 */
+      var composing = false;
+      input.addEventListener('compositionstart', function () { composing = true; });
+      input.addEventListener('compositionend', function () { composing = false; });
       input.oninput = U.debounce(function () {
+        if (composing) return;
         var v = input.value.trim();
         /* 链接不自动跳：粘贴完还需要半秒就甩走的体验太吓人 ——
            用户可以自己决定（点提示条 / 回车 / 点「搜索」）。
@@ -1616,6 +1625,26 @@
       bindSearchFilters(host, q, type, f, input);
       function sres() { return UI.$('#sres', host); }
 
+      /* 骨架兜底：12 秒还没结果，就在骨架下给一个「重试」出口。
+         正常搜索两三步就出结果，不会看见它；限流 / 超时 / 在途丢失时
+         用户至少能点一下重来，而不是对着一排灰条干等。 */
+      var skelTimer = 0;
+      function armSkeletonWatch() {
+        clearTimeout(skelTimer);
+        skelTimer = setTimeout(function () {
+          var b = sres(); if (!b) return;
+          if (!b.querySelector('.sk')) return;
+          var tip = document.createElement('div');
+          tip.className = 'sk-tip';
+          tip.innerHTML = '<span>' + window.I18n.t('加载有点慢，点这里重试') + '</span>';
+          tip.onclick = function () {
+            var st = SEARCH_STATE[cacheKey(type, composeQuery(input.value.trim(), f), f.sort)];
+            if (st) { st.loading = false; st.items = []; st.page = 0; }
+            if (input.value.trim()) runSearch(input.value.trim(), true);
+          };
+          b.appendChild(tip);
+        }, 12000);
+      }
       /* 已有缓存就直接还原：从详情页返回时不再重新请求、也不再跳回顶部。
          缓存键要带上「排序 + 筛选」，否则改了筛选会命中旧结果。 */
       if (q) {
@@ -1628,6 +1657,7 @@
           bindMore(sres());
           touchTran(sres());          // 这些结果多半译过：先让中文回来
         } else {
+          armSkeletonWatch();
           loadPage(q, 1, false);
         }
       }
@@ -1695,6 +1725,13 @@
       }
 
       function runSearch(text, keepFocus) {
+        /* 点「搜索」和 900ms 防抖常常落在同一个词上：两路各发一次请求，
+           后一次把前一次判成「过期」，前一次无论成败都不再有人接。
+           同一个词还在飞就直接复用在途那次，不删缓存、不重发。 */
+        var eq0 = composeQuery(text, f);
+        var busy = SEARCH_STATE[cacheKey(type, eq0, f.sort)];
+        if (busy && busy.loading && busy.text === text &&
+            busy.at && Date.now() - busy.at < 35000) return;
         var h = window.Store.getJSON('gh_search_hist', []);
         h = [text].concat(h.filter(function (x) { return x !== text; })).slice(0, 12);
         window.Store.setJSON('gh_search_hist', h);
@@ -1704,6 +1741,7 @@
         syncNotes();
         var eq = composeQuery(text, f);
         delete SEARCH_STATE[cacheKey(type, eq, f.sort)];   // 换关键词：旧结果作废
+        armSkeletonWatch();
         loadPage(text, 1, keepFocus);
       }
 
@@ -1713,7 +1751,13 @@
         var k = cacheKey(type, eq, f.sort);
         var st = SEARCH_STATE[k] ||
           (SEARCH_STATE[k] = { items: [], total: 0, page: 0, done: false, loading: false });
-        if (st.loading) return;
+        if (st.loading) {
+          /* 旧票据被丢弃时 loading 没复位过（见下面 then/catch），
+             这份锁会一直压着，之后再搜同一个词直接 return，骨架永在。
+             Native 侧 30 秒超时，这里 35 秒还没人接就强制解锁重发。 */
+          if (st.at && Date.now() - st.at > 35000) st.loading = false;
+          else return;
+        }
         // 已经拿到过这一页就别再打一次接口（切页签回来时以前会重复请求）
         if (page <= 1 && st.items.length && st.page >= 1) {
           var box0 = sres();
@@ -1724,7 +1768,7 @@
           }
           return;
         }
-        st.loading = true;
+        st.loading = true; st.at = Date.now(); st.text = text;
         var ep = (SEARCH_TABS.filter(function (t) { return t.key === type; })[0] || SEARCH_TABS[0]).ep;
         // sort / order 只在支持的搜索类型上传；不传等于「最佳匹配」
         var so = parseSort(f.sort);
@@ -1821,8 +1865,8 @@
 
         /* 非纯数字：照旧走搜索接口 */
         window.API.get(ep, params).then(function (r) {
+          st.loading = false;               // 先解锁：过期票据也必须复位
           if (ticket !== loadSeq) return;   // 过期结果：丢掉
-          st.loading = false;
           var d = r.data || {};
           /* 只留下画这一页要用到的字段。一条完整的 GitHub 结果平均 5456 字节
            * （仓库对象 83 个顶层字段），而这页用到的不到十个 —— 剩下的全是被
@@ -1838,6 +1882,7 @@
           if (!box) return;
           // 页面已经被换走了（点了别的页签、跳去了详情页）：这次结果作废，别覆盖新内容
           if (myRender !== renderSeq) return;
+          clearTimeout(skelTimer);
           box.innerHTML = renderResults(type, st, text);
           if (keepFocus && UI.$('#q', host) !== document.activeElement) {
             try { UI.$('#q', host).focus(); } catch (e) {
@@ -1854,9 +1899,10 @@
            * 900ms，还叠在 GitHub 往返后面。先还原缓存、再补新段。 */
           touchTran(box);
         }).catch(function (e) {
+          st.loading = false;               // 失败同样先解锁
           if (ticket !== loadSeq) return;
-          st.loading = false;
           var box = sres(); if (!box) return;
+          clearTimeout(skelTimer);
           box.innerHTML = e.status === 422 ? UI.empty('alert', window.I18n.t("搜索语法有误"), e.message ||
             window.I18n.t("筛选条件和关键词可能冲突，试试「清除筛选」"))
             : e.status === 403 ? UI.empty('clock', window.I18n.t("搜索过于频繁"), window.I18n.t("请稍后再试，或登录以提升配额"))

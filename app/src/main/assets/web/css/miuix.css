@@ -1338,3 +1338,17 @@ html[data-theme="dark"] .lib-clr { background: var(--canvas-inset); }
   gap: 6px; text-align: left; }
 .repo-img-err-t { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .repo-img-err-b { margin-top: 6px; gap: 8px; }
+
+/* ============================================================
+ * 26. 搜索骨架兜底提示
+ *
+ * 搜索接口限流 / 超时 / 在途票据作废时，结果区可能一直停在骨架。
+ * 12 秒后给一行可点的「重试」，别让用户对着灰条干等。
+ * 只用已有 token，不新增磨砂、渐变、阴影。
+ * ============================================================ */
+.sk-tip { display:flex; align-items:center; justify-content:center; gap:6px;
+  margin:14px 4px 4px; padding:10px 12px; border-radius:var(--rad,14px);
+  background:var(--accent-subtle,rgba(255,140,58,.12)); color:var(--accent);
+  font-size:13px; font-weight:600; letter-spacing:.01em; cursor:pointer; }
+.sk-tip:active { opacity:.82; transform:scale(.985); }
+html[data-motion="off"] .sk-tip:active { transform:none; }

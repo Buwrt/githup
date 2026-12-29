@@ -2,10 +2,10 @@
   "version": "1.2.22",
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.22/githup-v1.2.22.apk",
   "name": "githup v1.2.22",
-  "published": "2026-12-29",
-  "size": 1455471,
-  "sha256": "bdb001e0b90e29b27f06bea10cf9a70e4fb5d48ca7a4abec29085f850c322434",
-  "src_sha256": "b5d9a43827d1e28e99139c1f680fb160b1fa37dfb2cc0629307958e6a5223534",
-  "notes": "githup v1.2.22 · versionCode 1002022 · 软件名 githup。修复用户反馈的「文档中 HTML 标签未正确识别，同一个仓库电脑显示正常、App 里却把 <a class=\"mention\" href=\"#/DeepLine\">@DeepLine</a> 这类标签原文摊在屏幕上」。真因：marked v12 的 renderer.link 第三个参数已经是 parseInline 渲染好的 HTML 片段，mdLink 却一律 U.esc(text) 又转义一次；同时 inlineExtras 在 marked.parse 之前对整份源文本跑 @/#/SHA 正则，会往已有 HTML 标签内部 再包一层 <a>，并把属性里的十六进制串撕成假 commit 链接。本轮：mdLink 用 label 原样交给 DOMPurify（只有拿 href 当文字时才 esc）；链接文字本身已是 <a> 不再套壳；inlineExtras 先保护已有 <a>…</a> 整段、再按 HTML 标签切段，只在标签之间的纯文本上做自动链接；alt 改取纯文本；renderer.html 里不安全标签只剔自身，不再把同段合法标签一起吞掉。实测 27 项断言全过：内联 HTML 不再显示成字面文本、@DeepLine 正常成链接、无嵌套空 <a>、strong/span 保留、@/#/SHA 自动链接不回归、属性不被撕、script 与事件属性仍被拦、代码块不受影响。CSS、词条、整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）全部原样；规则仍 366（全站 1056 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002022。",
+  "published": "2026-12-30",
+  "size": 1456791,
+  "sha256": "6e52a8c38a7795b410e79ab55d29abd283780771241824abf436efc5864f8b93",
+  "src_sha256": "1093047a7b1de053d9b27f41f69bfdf275b6fa29154ae891d0647d810fe6b5e0",
+  "notes": "githup v1.2.22 · versionCode 1002022 · 软件名 githup（同版本换包）。修复「搜索时结果区一直停在骨架灰条、出不来结果」。真因：搜索页输入框没有中文组字保护，手写/拼音每停一下（900ms 防抖）就发一次搜索并刷新骨架；新票据把旧请求判成过期后，旧请求无论成功失败都不把 st.loading 复位，再搜同一个词直接被 loading 锁挡住，骨架就永远停在那儿。搜索接口限流/超时与切页重渲染会放大它。本轮：搜索框补 compositionstart/end（组字中不联网）；同词在途时按钮与防抖不再重复发；then/catch 先把 st.loading 复位再判票据；35 秒陈旧锁兜底；骨架 12 秒后给「加载有点慢，点这里重试」出口。实测搜索竞态 16 项断言全过（组字不发请求、过期票据后能重搜、重试可落地），HTML 27 项与既有回归全过。md.js 文档 HTML 修复、在途请求可取消、目录图片全量缓存、后端目录检索、应用库搜索手写保护全部保留；整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）原样。CSS 规则 366→369（全站 1059 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002022。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }
