@@ -1197,7 +1197,7 @@
         forks_count: r.forks_count, updated_at: r.updated_at };
     },
     users: function (u) {
-      return { login: u.login, avatar_url: u.avatar_url, type: u.type, id: u.id };
+      return { login: u.login, avatar_url: u.avatar_url, type: u.type };
     },
     topics: function (t) {
       return { name: t.name, display_name: t.display_name, short_description: t.short_description };
@@ -1227,7 +1227,6 @@
     for (var i = 0; i < items.length; i++) out[i] = f(items[i]);
     return out;
   }
-
   /* SEARCH_STATE 的容量上限：留够「几个关键词来回切」的份儿，
    * 而不是让它随手写下去。淘汰最久没被碰过的那一份。 */
   var SEARCH_STATE_MAX = 8;
@@ -1253,8 +1252,7 @@
    * 剩下的新段再走常规流程（详见 translate.js 的 refresh）。
    * ---------------------------------------------------------------- */
   function touchTran(box) {
-    try { if (box && window.UI) window.UI.noticeRefresh(box); } catch (e) {
-    try{window.__diagJs&&window.__diagJs("page-home.js",e)}catch(__diagIgnored){} }
+    try { if (box && window.UI) window.UI.noticeRefresh(box); } catch (e) { }
   }
 
   /* ----------------------------------------------------------------
@@ -1574,8 +1572,7 @@
         var box = sres();
         if (box) box.innerHTML = renderHistory(window.Store.getJSON('gh_search_hist', []));
         bindHistory(host, input, type);
-        try { input.focus(); } catch (e) {
-    try{window.__diagJs&&window.__diagJs("page-home.js",e)}catch(__diagIgnored){} }
+        try { input.focus(); } catch (e) { }
       };
       syncToolbar();
       syncNotes();
@@ -1587,16 +1584,7 @@
        * 边打字边搜只会把并发配额和线程都占满，后面的请求全在排队，
        * 结果是「越打越慢」。宁可等手停下来再发一次。
        * 另外至少 3 个字才触发，两个字以内的搜索命中太宽、也没意义。 */
-      /* 中文手写 / 拼音 / 笔画输入法在组字期间会不停触发 input。
-         以前没有组字保护：每停一下（900ms 防抖）就发一次搜索、刷一次骨架，
-         一次「底部导航UI」被拆成好几次搜索；后发的把先发的全判成过期，
-         只要最后一次没接上（限流 / 超时 / 切页），骨架就永远停在那儿。
-         跟应用库搜索那轮一样：组字中不联网，写完（compositionend）才算数。 */
-      var composing = false;
-      input.addEventListener('compositionstart', function () { composing = true; });
-      input.addEventListener('compositionend', function () { composing = false; });
       input.oninput = U.debounce(function () {
-        if (composing) return;
         var v = input.value.trim();
         /* 链接不自动跳：粘贴完还需要半秒就甩走的体验太吓人 ——
            用户可以自己决定（点提示条 / 回车 / 点「搜索」）。
@@ -1625,26 +1613,6 @@
       bindSearchFilters(host, q, type, f, input);
       function sres() { return UI.$('#sres', host); }
 
-      /* 骨架兜底：12 秒还没结果，就在骨架下给一个「重试」出口。
-         正常搜索两三步就出结果，不会看见它；限流 / 超时 / 在途丢失时
-         用户至少能点一下重来，而不是对着一排灰条干等。 */
-      var skelTimer = 0;
-      function armSkeletonWatch() {
-        clearTimeout(skelTimer);
-        skelTimer = setTimeout(function () {
-          var b = sres(); if (!b) return;
-          if (!b.querySelector('.sk')) return;
-          var tip = document.createElement('div');
-          tip.className = 'sk-tip';
-          tip.innerHTML = '<span>' + window.I18n.t('加载有点慢，点这里重试') + '</span>';
-          tip.onclick = function () {
-            var st = SEARCH_STATE[cacheKey(type, composeQuery(input.value.trim(), f), f.sort)];
-            if (st) { st.loading = false; st.items = []; st.page = 0; }
-            if (input.value.trim()) runSearch(input.value.trim(), true);
-          };
-          b.appendChild(tip);
-        }, 12000);
-      }
       /* 已有缓存就直接还原：从详情页返回时不再重新请求、也不再跳回顶部。
          缓存键要带上「排序 + 筛选」，否则改了筛选会命中旧结果。 */
       if (q) {
@@ -1657,7 +1625,6 @@
           bindMore(sres());
           touchTran(sres());          // 这些结果多半译过：先让中文回来
         } else {
-          armSkeletonWatch();
           loadPage(q, 1, false);
         }
       }
@@ -1725,13 +1692,6 @@
       }
 
       function runSearch(text, keepFocus) {
-        /* 点「搜索」和 900ms 防抖常常落在同一个词上：两路各发一次请求，
-           后一次把前一次判成「过期」，前一次无论成败都不再有人接。
-           同一个词还在飞就直接复用在途那次，不删缓存、不重发。 */
-        var eq0 = composeQuery(text, f);
-        var busy = SEARCH_STATE[cacheKey(type, eq0, f.sort)];
-        if (busy && busy.loading && busy.text === text &&
-            busy.at && Date.now() - busy.at < 35000) return;
         var h = window.Store.getJSON('gh_search_hist', []);
         h = [text].concat(h.filter(function (x) { return x !== text; })).slice(0, 12);
         window.Store.setJSON('gh_search_hist', h);
@@ -1741,7 +1701,6 @@
         syncNotes();
         var eq = composeQuery(text, f);
         delete SEARCH_STATE[cacheKey(type, eq, f.sort)];   // 换关键词：旧结果作废
-        armSkeletonWatch();
         loadPage(text, 1, keepFocus);
       }
 
@@ -1751,13 +1710,7 @@
         var k = cacheKey(type, eq, f.sort);
         var st = SEARCH_STATE[k] ||
           (SEARCH_STATE[k] = { items: [], total: 0, page: 0, done: false, loading: false });
-        if (st.loading) {
-          /* 旧票据被丢弃时 loading 没复位过（见下面 then/catch），
-             这份锁会一直压着，之后再搜同一个词直接 return，骨架永在。
-             Native 侧 30 秒超时，这里 35 秒还没人接就强制解锁重发。 */
-          if (st.at && Date.now() - st.at > 35000) st.loading = false;
-          else return;
-        }
+        if (st.loading) return;
         // 已经拿到过这一页就别再打一次接口（切页签回来时以前会重复请求）
         if (page <= 1 && st.items.length && st.page >= 1) {
           var box0 = sres();
@@ -1768,105 +1721,19 @@
           }
           return;
         }
-        st.loading = true; st.at = Date.now(); st.text = text;
+        st.loading = true;
         var ep = (SEARCH_TABS.filter(function (t) { return t.key === type; })[0] || SEARCH_TABS[0]).ep;
         // sort / order 只在支持的搜索类型上传；不传等于「最佳匹配」
         var so = parseSort(f.sort);
         // 本次请求的标识：回来时若已换词/换筛选，直接丢弃，别覆盖新内容
         var ticket = (loadSeq = loadSeq + 1);
-        var params = {
+        window.API.get(ep, {
           q: eq, per_page: SEARCH_PER_PAGE, page: page,
           sort: so.sort || undefined,
           order: so.order || undefined
-        };
-        /* ── 纯数字关键词：走「ID 专用通道」，完全不碰 /search/users ──────
-         *
-         * 用户要的是「所有 ID 都能搜到」，不是碰运气查到一两个。实测结论：
-         *   GET /user/:id 是 GitHub 按数据库 ID 取账号的通用端点，对
-         *   User / Organization / Bot 全部有效（1→mojombo、2→defunkt、
-         *   9919→github 组织、1342004→google 组织、49699333→dependabot[bot]、
-         *   97970081→2110252057 纯数字 login ……），不存在才 404。
-         *   代码里从没有任何 ID 白名单。
-         *
-         * 之前「一两个能查到」的真正原因不是端点挑 ID，而是：
-         *  · 纯数字仍先发 /search/users（恒 0 条，且搜索接口 10~30 次/分钟
-         *    限流，连查几个 ID 就 403）；
-         *  · 反查被当成「可选补充」，还绑了 8 秒硬超时。
-         *
-         * 现在纯数字**直接**并发走两条核心 API（不是搜索接口，限额 5000/h）：
-         *   GET /user/:id   —— 按 ID 精确反查（覆盖所有存在的账号）
-         *   GET /users/:num —— 按「纯数字 login」取（如 2110252057）
-         * 两条各自 settle、各自带 15 秒兜底，谁先命中就先渲染；两条都落空
-         * 才给明确的「没有找到这个 ID 或用户名」。任意多个 ID 连续换着搜
-         * 都不会再被搜索限流拖住。
-         * ────────────────────────────────────────────────────────────── */
-        var numericId = (type === 'users' && page <= 1 && /^\d{1,20}$/.test(eq)) ? eq : '';
-        if (numericId) {
-          var enc = encodeURIComponent(numericId);
-          var hits = [], left = 2, allDone = false;
-          st.loading = true; st.page = 1; st.done = true;
-          st.items = []; st.total = 0;
-
-          var paintId = function () {
-            if (ticket !== loadSeq || myRender !== renderSeq) return;
-            var box = sres(); if (!box) return;
-            if (hits.length) {
-              var seen = Object.create(null);
-              st.items = hits.filter(function (u) {
-                if (!u || !u.login || seen[u.login]) return false;
-                seen[u.login] = 1; return true;
-              }).map(function (u) { return slimItems('users', [u])[0]; });
-              st.total = st.items.length;
-              st.loading = false;
-              box.innerHTML = renderResults('users', st, text);
-            } else if (allDone) {
-              st.loading = false;
-              box.innerHTML = UI.empty('search',
-                window.I18n.t('没有找到这个 ID 或用户名'),
-                window.I18n.t('GitHub 上不存在这个数字 ID，也没有同名纯数字用户名；也可能是网络超时，重试即可'));
-            } else {
-              box.innerHTML = UI.empty('search', window.I18n.t('正在按 ID 查找…'),
-                window.I18n.t('任意 GitHub 账号 ID 都能精确反查'));
-            }
-            if (keepFocus && UI.$('#q', host) !== document.activeElement) {
-              try { UI.$('#q', host).focus(); } catch (e) {
-    try{window.__diagJs&&window.__diagJs("page-home.js",e)}catch(__diagIgnored){} }
-            }
-            window.bindHashLinks(box); bindRepoCards(box); bindMore(box); touchTran(box);
-          };
-          var settle = function (u) {
-            if (u && u.login) hits.push(u);
-            left--;
-            if (left <= 0) allDone = true;
-            /* 命中立刻出结果（含第二路追加）；全部落空才把「正在查找」
-               收成最终态。已有结果时不再为了收尾重绘一次，避免闪烁与
-               翻译被重复触发。 */
-            if (u || (allDone && !hits.length)) paintId();
-          };
-          var guarded = function (path) {
-            var p;
-            try {
-              p = window.API.get(path, null, { noLog: true, dedupe: false })
-                .then(function (x) { return (x && x.data && x.data.login) ? x.data : null; })
-                .catch(function () { return null; });
-            } catch (e) {
-    try{window.__diagJs&&window.__diagJs("page-home.js",e)}catch(__diagIgnored){} p = Promise.resolve(null); }
-            /* 单独兜底：原生桥异常时要等 30 秒才回调，这里 15 秒就收场，
-               且因为不阻塞主渲染，界面只是停在「正在查找」，不会卡死 */
-            Promise.race([p, new Promise(function (resolve) {
-              setTimeout(function () { resolve(null); }, 15000);
-            })]).then(settle, function () { settle(null); });
-          };
-          guarded('/user/' + enc);      // 按 ID（所有 User / Organization / Bot）
-          guarded('/users/' + enc);     // 按纯数字 login
-          paintId();                    // 立刻给反馈，不等网络
-          return;                       // 不再发 /search/users
-        }
-
-        /* 非纯数字：照旧走搜索接口 */
-        window.API.get(ep, params).then(function (r) {
-          st.loading = false;               // 先解锁：过期票据也必须复位
+        }).then(function (r) {
           if (ticket !== loadSeq) return;   // 过期结果：丢掉
+          st.loading = false;
           var d = r.data || {};
           /* 只留下画这一页要用到的字段。一条完整的 GitHub 结果平均 5456 字节
            * （仓库对象 83 个顶层字段），而这页用到的不到十个 —— 剩下的全是被
@@ -1882,11 +1749,9 @@
           if (!box) return;
           // 页面已经被换走了（点了别的页签、跳去了详情页）：这次结果作废，别覆盖新内容
           if (myRender !== renderSeq) return;
-          clearTimeout(skelTimer);
           box.innerHTML = renderResults(type, st, text);
           if (keepFocus && UI.$('#q', host) !== document.activeElement) {
-            try { UI.$('#q', host).focus(); } catch (e) {
-    try{window.__diagJs&&window.__diagJs("page-home.js",e)}catch(__diagIgnored){} }
+            try { UI.$('#q', host).focus(); } catch (e) { }
           }
           // bindEvents/绑卡片都要落在 #sres 这个容器上（它们接受容器元素、
           // 内部再查子节点），三处写一致。
@@ -1899,10 +1764,9 @@
            * 900ms，还叠在 GitHub 往返后面。先还原缓存、再补新段。 */
           touchTran(box);
         }).catch(function (e) {
-          st.loading = false;               // 失败同样先解锁
           if (ticket !== loadSeq) return;
+          st.loading = false;
           var box = sres(); if (!box) return;
-          clearTimeout(skelTimer);
           box.innerHTML = e.status === 422 ? UI.empty('alert', window.I18n.t("搜索语法有误"), e.message ||
             window.I18n.t("筛选条件和关键词可能冲突，试试「清除筛选」"))
             : e.status === 403 ? UI.empty('clock', window.I18n.t("搜索过于频繁"), window.I18n.t("请稍后再试，或登录以提升配额"))
@@ -2082,12 +1946,9 @@
   function renderItems(type, items) {
     if (type === 'users') {
       return '<div class="list">' + items.map(function (u) {
-        var kind = u.type === 'Organization' ? window.I18n.t('组织')
-          : u.type === 'Bot' ? window.I18n.t('机器人') : window.I18n.t('用户');
         return '<button class="list-row" data-go="/' + U.esc(u.login) + '">' + UI.avatar(u.login, u.avatar_url, 40) +
           '<span class="row-main"><span class="row-title">' + U.esc(u.login) + '</span>' +
-          '<span class="row-desc">' + U.esc(kind) +
-          (u.id ? ' · #' + U.esc(String(u.id)) : '') + '</span></span></button>';
+          (u.type ? '<span class="row-desc">' + U.esc(u.type === 'Organization' ? window.I18n.t('组织') : window.I18n.t('用户')) + '</span>' : '') + '</span></button>';
       }).join('') + '</div>';
     }
     if (type === 'topics') {
@@ -2126,14 +1987,7 @@
 
   function renderResults(type, st, q) {
     var items = st.items || [];
-    if (!items.length) {
-      /* 在「仓库 / 议题」等页签敲一串纯数字，多半是用户 ID —— 给个明确引导，
-         别让人对着「没有结果」猜。用户页签本身已走 /user/:id 精确反查。 */
-      var hint = (type !== 'users' && /^\d{1,20}$/.test(String(q || '').trim()))
-        ? window.I18n.t('这串数字像用户 ID，切到「用户」页签试试')
-        : window.I18n.t('换个关键词试试');
-      return UI.empty('search', window.I18n.t("没有结果"), hint);
-    }
+    if (!items.length) return UI.empty('search', window.I18n.t("没有结果"), window.I18n.t('换个关键词试试'));
     var total = st.total;
     var head = '';
     if (total) {
@@ -2168,25 +2022,6 @@
    * 「我的 Star」的收藏按钮就走 side：早先它走 extra，等于每行下面再挂一条，
    * 列表里每一条都多出一行，看着特别突兀。
    */
-  /**
-   * 仓库「最近有动静」的时间：pushed_at 与 updated_at 取较新者。
-   *
-   * GitHub 这两个字段各管一半：
-   *   pushed_at  —— 最后一次 git push（推代码才变）
-   *   updated_at —— 元数据变更（被 Star / 取消 Star / 改描述 / 改设置 / 建 Release）
-   * 只取其中一个都会漏掉另一半动作，所以取 max 并同时用于排序和显示。
-   */
-  function repoActivity(r) {
-    if (!r) return '';
-    var p = r.pushed_at ? Date.parse(r.pushed_at) : 0;
-    var u = r.updated_at ? Date.parse(r.updated_at) : 0;
-    if (!isFinite(p)) p = 0;
-    if (!isFinite(u)) u = 0;
-    return u > p ? (r.updated_at || r.pushed_at || '')
-                 : (r.pushed_at || r.updated_at || '');
-  }
-  window.repoActivity = repoActivity;
-
   function repoRow(r, extra, opt) {
     /* ⚠️ 这一行是踩过的坑，别删：
        `items.map(function (r) { return repoRow(r); })` 看着没传参数，其实 map 会送三个 —— 元素、下标、数组。

@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.22/githup-v1.2.22.apk",
   "name": "githup v1.2.22",
   "published": "2026-12-30",
-  "size": 1456791,
-  "sha256": "6e52a8c38a7795b410e79ab55d29abd283780771241824abf436efc5864f8b93",
-  "src_sha256": "1093047a7b1de053d9b27f41f69bfdf275b6fa29154ae891d0647d810fe6b5e0",
-  "notes": "githup v1.2.22 · versionCode 1002022 · 软件名 githup（同版本换包）。修复「搜索时结果区一直停在骨架灰条、出不来结果」。真因：搜索页输入框没有中文组字保护，手写/拼音每停一下（900ms 防抖）就发一次搜索并刷新骨架；新票据把旧请求判成过期后，旧请求无论成功失败都不把 st.loading 复位，再搜同一个词直接被 loading 锁挡住，骨架就永远停在那儿。搜索接口限流/超时与切页重渲染会放大它。本轮：搜索框补 compositionstart/end（组字中不联网）；同词在途时按钮与防抖不再重复发；then/catch 先把 st.loading 复位再判票据；35 秒陈旧锁兜底；骨架 12 秒后给「加载有点慢，点这里重试」出口。实测搜索竞态 16 项断言全过（组字不发请求、过期票据后能重搜、重试可落地），HTML 27 项与既有回归全过。md.js 文档 HTML 修复、在途请求可取消、目录图片全量缓存、后端目录检索、应用库搜索手写保护全部保留；整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）原样。CSS 规则 366→369（全站 1059 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002022。",
+  "size": 1453375,
+  "sha256": "ddb14897f2f67bb7e91c790580fafaa9c9fca9b3ec594761325b30586318a49d",
+  "src_sha256": "69da1bc05d5481fd293a2c8ec1b2f27dd01d1ee3ae1218a94af9b8b916efc982",
+  "notes": "githup v1.2.22 · versionCode 1002022 · 软件名 githup（同版本换包）。按用户要求：搜索页源码整块回退到 1.2.20 版本，修掉「现在搜索要卡顿好久、一直停在骨架屏」。后期在 P.search 块里叠了组字保护(compositionstart/end)、同词在途复用、35 秒 loading 锁、12 秒骨架兜底、纯数字 ID 双通道等一堆防护；在部分 ROM 的 WebView 上组字事件时序不齐或一次在途请求没回来时，这些锁会把后续搜索全挡住，骨架屏一直不消 —— 1.2.20 时搜索两三秒就出结果。本轮把 page-home.js 的「搜索」整块（1016 行 / 52551 B，含历史记录界面、类型页签、筛选排序、防抖、请求链与结果渲染）精确替换回 v1.2.20 tag 的字节；块外 2312 行全部保持当前版本不变（Device Flow、repoActivity、在途请求可取消、目录图片全量缓存、后端目录检索、应用库搜索手写保护、md.js 的文档 HTML 修复等全在）。验证：jsdom 搜索流程冒烟 10 项全过（历史记录、6 个页签、900ms 防抖只发一次请求、q 是完整词、结果替换骨架、再点搜索不被锁住）；node --check 通过；CSS、词条、guard 42 条、主体与整体算法（下载换道、SHA 校验、静默更新比对、版本号裁决、日志清理）全部原样。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002022。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }
