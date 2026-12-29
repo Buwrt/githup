@@ -1132,12 +1132,26 @@
     var MAX_CHARS = 32 * 1024 * 1024;  // base64 总字符上限 ≈ 24MB 原图
     var PREFETCH_HARD_CAP = 200;       // 异常目录兜底，正常目录全量
     var PREFETCH_ANON_CAP = 8;         // 未登录时防匿名 60 次/小时限流
-    var PREFETCH_CONCURRENCY = 3;      // 低并发，别一口气打几十个请求撞次级限流
+    var PREFETCH_CONCURRENCY = 2;      // 低并发 + 每帧让路，别把主线程和网络占满
     var DISK_BATCH = 8;                // 对齐 Java ImageProxy.PREFETCH_LIMIT
     var MAX_SINGLE = 2 * 1024 * 1024;  // 单张超过 2MB 不预取，点开时再拉
     var cache = Object.create(null);  // key -> { uri, chars, mime, size, at }
     var inflight = Object.create(null); // key -> Promise<uri>
     var chars = 0;
+    /* 切页即取消：目录里 50 张图的预取会连着往 WebView 主线程塞 50 次
+       evaluateJavascript 大 base64 回调，用户这时点底部「搜索」要排队好几秒，
+       甚至整段时间点什么都没反应。路由一变就把这一代预取作废。 */
+    var gen = 0;
+    var timers = [];
+    var paintKeys = [], paintScheduled = false;
+    function later(fn, ms) {
+      var id = setTimeout(function () {
+        timers = timers.filter(function (x) { return x !== id; });
+        fn();
+      }, ms);
+      timers.push(id);
+      return id;
+    }
 
     var EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
       gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp',
@@ -1230,6 +1244,8 @@
 
     /** 目录渲染完调用：限量、延后、低并发地灌内存缓存，并顺手填 ImageProxy 磁盘缓存 */
     function prefetch(repo, ref, dirPath, entries) {
+      cancel();                       // 新目录/新页面：上一代预取立即作废
+      var my = gen;
       if (!entries || !entries.length) return;
       var full = repo.full_name;
       var picks = [];
@@ -1257,7 +1273,8 @@
         if (window.NativeBridge && window.NativeBridge.prefetchImages) {
           for (var b = 0; b < rawUrls.length; b += DISK_BATCH) {
             (function (part, delay) {
-              setTimeout(function () {
+              later(function () {
+                if (my !== gen) return;              // 页面已切走，别再发
                 try { window.NativeBridge.prefetchImages(JSON.stringify(part)); } catch (e2) {
     try{window.__diagJs&&window.__diagJs("page-repo.js",e2)}catch(__diagIgnored){} }
               }, delay);
@@ -1266,19 +1283,33 @@
         }
       } catch (e) {
     try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
-      /* 让首屏列表先画完再动，随后低并发把整目录灌进内存。 */
-      setTimeout(function () {
-        var i2 = 0, active = 0;
-        function done() { active--; pump(); }
+      /* 让首屏列表先画完再动，随后低并发把整目录灌进内存。
+         每一张完成都先让出一帧再领下一张：50 个 base64 回调连着跑会
+         把 WebView 主线程焊死，用户点「搜索」要等 5~6 秒才有反应。 */
+      later(function () {
+        if (my !== gen) return;
+        var i2 = 0, active = 0, pumpScheduled = false;
+        function done() {
+          active--;
+          if (my !== gen) return;
+          /* 每个完成回调都排一个 pump 会 2→4→8→16→32 指数爆炸：
+             50 个 base64 回调挤进同一帧，才是「点搜索 5~6 秒才切」的真因。
+             一次只排一个，让出一帧后统一补满并发。 */
+          if (pumpScheduled) return;
+          pumpScheduled = true;
+          later(function () { pumpScheduled = false; pump(); }, 16);
+        }
         function pump() {
+          if (my !== gen) return;
           while (active < PREFETCH_CONCURRENCY && i2 < picks.length) {
             var x = picks[i2++];
             var k = key(full, ref, x.path);
             if (get(k)) continue;                 // 已在内存里，跳过
             active++;
             (function (kk, path) {
-              load(repo, ref, path).promise.then(function () { paintThumb(kk); },
-                function () {}).then(done);
+              load(repo, ref, path).promise.then(function () {
+                if (my === gen) queuePaint(kk);   // 批量，不逐张扫全表
+              }, function () {}).then(done);
             })(k, x.path);
           }
         }
@@ -1306,15 +1337,36 @@
       var rows = document.querySelectorAll('#flist .file-row[data-imgkey]');
       for (var i = 0; i < rows.length; i++) paintThumb(rows[i].getAttribute('data-imgkey'));
     }
+    /** 缩略图攒到一帧里统一刷，别每张图都 querySelectorAll 全表 */
+    function queuePaint(k) {
+      if (paintKeys.indexOf(k) < 0) paintKeys.push(k);
+      if (paintScheduled) return;
+      paintScheduled = true;
+      var raf = window.requestAnimationFrame || function (f) { return setTimeout(f, 16); };
+      raf(function () {
+        paintScheduled = false;
+        var ks = paintKeys.slice(); paintKeys.length = 0;
+        ks.forEach(paintThumb);
+      });
+    }
+    /** 路由切换时调用：停掉所有待发定时器，在途回调靠 gen 自行作废 */
+    function cancel() {
+      gen++;
+      timers.forEach(function (id) { clearTimeout(id); });
+      timers = [];
+      paintKeys.length = 0;
+    }
 
     return { key: key, isImage: isImage, extMime: extMime, load: load,
-             get: get, put: put, prefetch: prefetch,
+             get: get, put: put, prefetch: prefetch, cancel: cancel,
              paintThumb: paintThumb, paintAllThumbs: paintAllThumbs,
+             queuePaint: queuePaint,
              rawUrl: function (full, ref, path) {
                return 'https://raw.githubusercontent.com/' + full + '/' +
                  encodeURIComponent(ref) + '/' + encodePath(path);
              } };
   })();
+  window.RepoImage = RepoImage;   /* 切页取消入口，见 app.js Router.render */
 
   function encodePath(p) { return String(p || '').split('/').map(encodeURIComponent).join('/'); }
 

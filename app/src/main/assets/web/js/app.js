@@ -1358,6 +1358,11 @@
         的回调不需要这个 —— 页面被清空后子容器已脱离文档，写了也看不见。
       */
       Router.viewEpoch = (Router.viewEpoch || 0) + 1;
+      /* 切页先把后台图片预取停掉：上一页若有 50 张图的目录，
+         它的 base64 回调还在往 WebView 主线程里排队，会把这一次的
+         点击和渲染顶到 5~6 秒之后（真机反馈「点搜索不立马切换」）。 */
+      try { if (window.RepoImage && window.RepoImage.cancel) window.RepoImage.cancel(); } catch (e) {
+    try{window.__diagJs&&window.__diagJs("app.js",e)}catch(__diagIgnored){} }
       // 离开上一页前记下滚动位置，回退时要还原（议题 #2）
       var prev = document.getElementById('view');
       if (prev && Router.current && Router.current !== hash) {
@@ -2034,4 +2039,51 @@
   // 切页面后滚动位置归零，类名要跟着撤掉
   window.addEventListener('hashchange', function () { setTimeout(sync, 60); });
   sync();
+})();
+
+/* ============================================================
+ * 全屏层残留自救 —— 「突然什么都点不了」
+ *
+ * #sheet-root / #viewer-root 是 fixed inset:0 的全屏层（z-index 150/300）。
+ * 正常情况下点遮罩、Esc 或返回键都会关；但只要某次关闭链路被长任务
+ * 打断、或关闭回调里抛了异常，这层就会一直盖在上面：用户看到的是
+ * 「点什么都没反应」，而且没有任何提示。
+ *
+ * 这里不动设备锁遮罩（#dl-mask，那是安全设计）、也不动 dismissible:false
+ * 的强制弹层，只在「这层已经显示超过 20 秒、期间用户点过至少 3 次却
+ * 没发生任何路由变化」时收掉它。正常看菜单不会触发（没点那么多次、
+ * 也没到 20 秒）。
+ * ============================================================ */
+(function () {
+  var shownAt = 0, taps = 0, lastHash = location.hash;
+  function layer() {
+    var sh = document.getElementById('sheet-root');
+    if (sh && sh.classList.contains('show') && sh.dataset.lock !== '1') return sh;
+    var vr = document.getElementById('viewer-root');
+    if (vr && vr.classList.contains('show')) return vr;
+    return null;
+  }
+  /* 从「层出现」就开始计时，不是从第一次点击才开始 ——
+     用户遇到点不动时通常连点几下就放弃了，等不到点击后再熬 20 秒。 */
+  setInterval(function () {
+    var el = layer();
+    if (!el) { shownAt = 0; taps = 0; return; }
+    if (!shownAt) shownAt = Date.now();
+  }, 2000);
+  document.addEventListener('click', function () {
+    var el = layer();
+    if (!el) { shownAt = 0; taps = 0; return; }
+    if (!shownAt) shownAt = Date.now();
+    taps++;
+    /* 已经点了 3 下还停在同一页、且盖了 20 秒以上：判定为卡住的全屏层 */
+    if (taps >= 3 && Date.now() - shownAt > 20000 && location.hash === lastHash) {
+      try {
+        if (el.id === 'sheet-root' && window.UI && UI.closeSheet) UI.closeSheet();
+        else if (el.id === 'viewer-root' && window.UI && UI.closeViewer) UI.closeViewer();
+      } catch (e) {
+    try{window.__diagJs&&window.__diagJs("app.js",e)}catch(__diagIgnored){} }
+      shownAt = 0; taps = 0;
+    }
+  }, true);
+  window.addEventListener('hashchange', function () { lastHash = location.hash; shownAt = 0; taps = 0; });
 })();

@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
   "name": "githup v1.2.21",
   "published": "2026-12-26",
-  "size": 1451119,
-  "sha256": "4ce32ae9e70265aecfa85db17c93d565b74e025944bc12f1040c76d9228fe0db",
-  "src_sha256": "83d826bc429ddaa4af8233cbc945057ac915b92ce8f9c2ba1e0a3a7d1a78f539",
-  "notes": "githup v1.2.21（同版本换包）；文件树图片缓存改为「目录里有几张就缓存几张」。上一版写死只预取前 8 张、内存 LRU 只留 12 张，NIX769/githup-miuix 的 preview/ 有 50 张截图，点第 13 张以后仍要走网络。本轮：去掉 8 张截断，登录态下整个目录全量进内存；内存 LRU 12 → 64 张、6MB → 32MB（≈24MB 原图），预取 3 路低并发、磁盘预热按 8 一批全量喂完（对齐 Java PREFETCH_LIMIT）；单张 ≤2MB、异常目录硬上限 200 张；未登录且无令牌时仍限 8 张，防匿名 60 次/小时限流把配额吃光。50 张目录实测 50 张全预取、50 行全缩略图、点第 50 张仍零网络瞬间出图。CSS 与词条不变；整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）全部原样。规则仍 366（全站 1056 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "size": 1453035,
+  "sha256": "9f00759d61b8e105f14cf5f651cd4f680d3df00f947dba4aff2f7d80c5437c34",
+  "src_sha256": "26b9892779455f4c9bbe882e66526ec08acd78fc1b1b76bd292f7a5f37f64662",
+  "notes": "githup v1.2.21（同版本换包）；修复用户反馈的「点搜索延迟 5~6 秒才切换」与「用着用着突然什么都点不了」。真因：上一版目录图片全量预取的完成回调每个都排一次 pump，并发从 2 路指数膨胀到 2→4→8→16→32，50 张图的 base64 回调挤进同一帧，把 WebView 主线程焊死；同时 Java 侧 runOnUiThread→evaluateJavascript 逐张注入大字符串，点击事件只能排队。本轮：pump 一次只排一个且每轮让出一帧；切页（Router.render）立即 cancel 上一代预取，在途回调靠 gen 作废；缩略图攒到一帧批量刷；并发降到 2。另加全屏层残留自救：#sheet-root / #viewer-root 显示超过 20 秒且用户连点 3 次仍无路由变化时自动收掉，不动设备锁遮罩与 dismissible:false 强制弹层。实测 50 张目录：同一毫秒最多 2 个请求、切页后请求数立即停止增长、Router.render 同步执行；残留 sheet/viewer 均能自救。CSS、词条、整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）全部原样。规则仍 366（全站 1056 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }
