@@ -477,6 +477,24 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
 - 验证：取消链路 19 项（在途请求 / 原生 cancelHttp / inflight 清理 /
   点击 1ms 到路由 / Java 静态检查）、卡顿修复 13 项、全量缓存 15 项、
   图片交互 29 项、搜索交互 37 项、第 18 节 26 项回归全过。
+- **修复文档 HTML 标签未正确识别（升 1.2.22 / 1002022）**
+  · 现象：同一个仓库电脑网页正常，App 里把
+    `<a class="mention" href="#/DeepLine">@DeepLine</a>` 这类标签
+    当成一串蓝色下划线的字面文本显示出来。
+  · 真因：marked v12 的 renderer.link 第三参数已是渲染好的 HTML 片段，
+    `mdLink` 仍一律 `U.esc(text)` 二次转义；`inlineExtras` 又在
+    parse 之前往已有 HTML 标签里补 `<a>`、把属性 hex 撕成假 commit。
+  · `md.js`：`mdLink` 改用 label 原样交给 DOMPurify；
+    文字已是 `<a>` 时不再套壳；新增 `linkifyText` + `inlineExtras` 分段保护；
+    alt 用 `plainText`；`renderer.html` 只剔除不安全标签自身。
+  · 版本号 `1.2.21 / 1002021` -> `1.2.22 / 1002022`（version.lock、
+    build.gradle、api.js APP_VERSION、version.json 同步）。
+- 只改 `js/md.js` 与版本配置；CSS、词条、guard 42 条、
+  全站 1056 条规则均不变；主体与整体算法（下载换道、SHA 校验、
+  静默更新、版本号裁决、日志清理）未动。
+- 验证：HTML 渲染 27 项（内联标签 / mention / 自动链接 / 属性 / XSS / 代码块）、
+  取消链路 19 项、卡顿修复 13 项、全量缓存 15 项、图片 29 项、
+  搜索 37 项、第 18 节 26 项回归全过。
 
 ---
 

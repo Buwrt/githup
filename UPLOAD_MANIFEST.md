@@ -1,60 +1,56 @@
 # 源码与 APK 上传清单 · Buwrt/githup
 
 > 本文件由同步流程写入，用于直接核对「源码和 APK 到底传没传」。
-> 同步时间：2026-12-26（北京时间）
+> 同步时间：2026-12-29（北京时间）
 
 ## 这个库里有什么
 
 | 类别 | 位置 | 状态 |
 |---|---|---|
 | 源码 | `app/src/main/`、`tools/`、`apk/`、工作流等（仓库共 224 个文件） | ✅ 已上传 |
-| 本版 APK | `apk/githup-v1.2.21.apk`（本体，1.3MB）+ `apk/githup-v1.2.21.apk.sha256` | ✅ 已上传（三库同一枚包） |
-| 校验清单 | `apk/githup-v1.2.21.apk.sha256`、`version.json` | ✅ 已上传 |
-| Release 附件 | Releases → `v1.2.21` | ✅ 已上传 |
+| 本版 APK | `apk/githup-v1.2.22.apk`（本体，1.3MB）+ `apk/githup-v1.2.22.apk.sha256` | ✅ 已上传（三库同一枚包） |
+| 校验清单 | `apk/githup-v1.2.22.apk.sha256`、`version.json` | ✅ 已上传 |
+| Release 附件 | Releases → `v1.2.22` | ✅ 已上传 |
 
 ## 本版产物
 
-- 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`68d8e66694cf7372e95b74d2ae4eb6fcd60c94d51b55c22e509180bb288b7553`
-- APK 大小：`1454079` B
-- 源码指纹 `src_sha256`：`1745cdc94dac9d9d785473919a82b672e8e869d2aac5609351a08f28d9f54b79`
-- 官方签名证书未变（同版本换包，可直接覆盖安装）
+- 版本 `1.2.22` / `versionCode 1002022` / 包名 `com.hubmobile.app` / 软件名 `githup`
+- APK SHA-256：`bdb001e0b90e29b27f06bea10cf9a70e4fb5d48ca7a4abec29085f850c322434`
+- APK 大小：`1455471` B
+- 源码指纹 `src_sha256`：`b5d9a43827d1e28e99139c1f680fb160b1fa37dfb2cc0629307958e6a5223534`
+- 官方签名证书未变（可直接覆盖安装）
 
 ## 本轮内容
 
-**修复在途请求注入导致的卡屏（搜索结果点不进去）**
+**修复文档 HTML 标签未正确识别 + 升版本 1.2.22**
 
 ### 用户反馈
 
-更新后仍有延迟；搜完项目等了一下，点其中一个项目点不进去、卡屏；
-搜索卡屏十次有三到四次，之前没人反映过卡屏。
+同一个仓库，电脑网页显示正常，App 文档里却把 `<a class="mention" ...>` 
+这类 HTML 标签原文显示出来。
 
 ### 真因
 
-上一轮只在前端停掉定时器与代际号，但已经提交给原生 8 线程池的图片请求
-没法从 JS 撤回：回来照样 runOnUiThread → evaluateJavascript 把几 MB
-base64 注入 WebView 主线程，正好把点搜索结果那一下顶掉。
-是否撞上在途请求是随机的，对应「十次卡三四次」。
+marked v12 的 renderer.link 第三参数已经是 parseInline 渲染好的 HTML 片段，
+mdLink 仍一律 U.esc(text) 二次转义；inlineExtras 又在 parse 之前对整份源文本
+跑 @/#/SHA 正则，往已有 HTML 标签里补 <a>、把属性 hex 撕成假 commit 链接。
 
 ### 改法
 
-- `js/api.js`：Native.http / httpB64 支持 tag 前缀，图片请求打 ri；
-  新增 cancelTag(tag) 收 pending 并让 inflight 去重表正常清理；
-- `java/.../JsBridge.java`：activeHttp / droppedHttp 并发集合 +
-  cancelHttp(prefix)；http() 与 emitB64() 回调前过 dropIfCancelled；
-- `js/page-repo.js`：cancel() 同步通知前后两端；单张上限 2MB → 512KB；
-- `js/app.js`：卡住的全屏层自救 20 秒/3 次 → 8 秒/2 次；
+- `js/md.js`：mdLink 用 label 原样交给 DOMPurify；已是 <a> 不套壳；
+  inlineExtras 先保护 <a>…</a> 整段、再按标签切段只在纯文本上自动链接；
+  alt 取纯文本；renderer.html 只剔除不安全标签自身；
+- 版本号 1.2.21 / 1002021 → 1.2.22 / 1002022；
 - CSS、词条、guard、主体与整体算法全部不变。
 
 ### 验证
 
-取消链路 19 项：切页后原生在途集合清空、前端 pending 清空、
-再进同目录预取仍可跑（inflight 已清）、点击到 Router.go 仅 1ms；
-卡顿修复 13 项、全量缓存 15 项、图片 29 项、搜索 37 项、
-第 18 节 26 项回归全过。
+HTML 渲染 27 项：内联 HTML 不再显示成字面文本、@DeepLine 正常成链接、
+无嵌套空 <a>、strong/span 保留、@/#/SHA 自动链接不回归、属性不被撕、
+script 与事件属性仍被拦、代码块不受影响；既有回归全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
-三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。
+三库发放页统一挂这同一枚包；版本号 1.2.22 / 1002022。
 
 ## 三库关系
 

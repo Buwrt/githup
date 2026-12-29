@@ -1,11 +1,11 @@
 {
-  "version": "1.2.21",
-  "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.21/githup-v1.2.21.apk",
-  "name": "githup v1.2.21",
-  "published": "2026-12-26",
-  "size": 1454079,
-  "sha256": "68d8e66694cf7372e95b74d2ae4eb6fcd60c94d51b55c22e509180bb288b7553",
-  "src_sha256": "1745cdc94dac9d9d785473919a82b672e8e869d2aac5609351a08f28d9f54b79",
-  "notes": "githup v1.2.21（同版本换包）；继续修复「搜完项目点结果点不进去、卡屏」。上一轮只在前端停掉了自己的定时器与代际号，但**已经提交给原生 8 线程池**的图片请求没法从 JS 撤回，回来照样 runOnUiThread → evaluateJavascript 把几 MB base64 注入 WebView 主线程，正好把用户点搜索结果那一下顶掉；随机命中在途请求的时刻，就是「十次卡三四次」的来源。本轮：给图片请求打 ri 前缀，JsBridge 维护 activeHttp/droppedHttp，新增 cancelHttp(prefix) 让在途回调连 runJs 都不发（含 emitB64 分片）；前端 cancel() 同步调 Native.cancelTag(ri) 收掉 pending，让 req 的 inflight 去重表正常清理，避免再进同目录撞上永不 resolve 的 Promise；单张预取上限 2MB → 512KB，大图点开时走三通道；卡住的全屏层自救门槛 20 秒/3 次 → 8 秒/2 次。实测在途 2 个 ri 请求切页后原生集合清空、前端 pending 清空、再进同目录预取仍可跑、点击到 Router.go 仅 1ms。CSS、词条、整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）全部原样。规则仍 366（全站 1056 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002021。",
+  "version": "1.2.22",
+  "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.22/githup-v1.2.22.apk",
+  "name": "githup v1.2.22",
+  "published": "2026-12-29",
+  "size": 1455471,
+  "sha256": "bdb001e0b90e29b27f06bea10cf9a70e4fb5d48ca7a4abec29085f850c322434",
+  "src_sha256": "b5d9a43827d1e28e99139c1f680fb160b1fa37dfb2cc0629307958e6a5223534",
+  "notes": "githup v1.2.22 · versionCode 1002022 · 软件名 githup。修复用户反馈的「文档中 HTML 标签未正确识别，同一个仓库电脑显示正常、App 里却把 <a class=\"mention\" href=\"#/DeepLine\">@DeepLine</a> 这类标签原文摊在屏幕上」。真因：marked v12 的 renderer.link 第三个参数已经是 parseInline 渲染好的 HTML 片段，mdLink 却一律 U.esc(text) 又转义一次；同时 inlineExtras 在 marked.parse 之前对整份源文本跑 @/#/SHA 正则，会往已有 HTML 标签内部 再包一层 <a>，并把属性里的十六进制串撕成假 commit 链接。本轮：mdLink 用 label 原样交给 DOMPurify（只有拿 href 当文字时才 esc）；链接文字本身已是 <a> 不再套壳；inlineExtras 先保护已有 <a>…</a> 整段、再按 HTML 标签切段，只在标签之间的纯文本上做自动链接；alt 改取纯文本；renderer.html 里不安全标签只剔自身，不再把同段合法标签一起吞掉。实测 27 项断言全过：内联 HTML 不再显示成字面文本、@DeepLine 正常成链接、无嵌套空 <a>、strong/span 保留、@/#/SHA 自动链接不回归、属性不被撕、script 与事件属性仍被拦、代码块不受影响。CSS、词条、整体算法（下载换道、SHA 与 guard 校验、静默更新比对、版本号裁决、日志清理、Release 窗口多信号裁决）全部原样；规则仍 366（全站 1056 条），guard 42 条，不新增磨砂与渐变。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002022。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

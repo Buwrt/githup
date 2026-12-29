@@ -99,8 +99,18 @@
         body + '</pre>';
     },
     link: function (a, b, c) {
-      var href = (a && typeof a === 'object') ? a.href : a;
-      var text = (a && typeof a === 'object') ? a.text : c;
+      var href, text;
+      if (a && typeof a === 'object') {
+        /* 新版 marked 若改成传 token：text 是原始 markdown 文本，
+           不能当成已渲染的 HTML 直接塞进页面。 */
+        href = a.href;
+        text = U.esc(a.text || a.title || '');
+      } else {
+        /* marked v12 走这条：c 是 parseInline 渲染好的 HTML 片段。
+           链接文字里允许有 <strong> / <span> / 内联 <a> 等标签，
+           交给 mdLink 原样输出，最后由 DOMPurify 统一净化。 */
+        href = a; text = c;
+      }
       return mdLink(href, text);
     },
     image: function (a, b, c) {
@@ -110,7 +120,7 @@
        * 内置查看器只认 [data-zoom]，而 WebView 又没开多窗口、也没实现
        * onCreateWindow —— 点下去既不放大也不跳转，看起来就是「图片点不了」。
        * 现在不管内外链一律打上 data-zoom，点击走内置查看器。 */
-      return '<img class="md-img" src="' + U.esc(resolveImgUrl(href)) + '" alt="' + U.esc(text || '') +
+      return '<img class="md-img" src="' + U.esc(resolveImgUrl(href)) + '" alt="' + U.esc(plainText(text)) +
         '" loading="lazy" data-zoom="1">';
     },
     /* 原始 HTML：以前一律 return ''，于是 GitHub 上传的视频
@@ -121,6 +131,10 @@
     html: function (a) {
       var h = (a && typeof a === 'object') ? (a.text || a.raw) : a;
       if (!h) return '';
+      /* 不安全的块只剔除它自己，别把同一段 HTML 里的合法 <a>/<span> 一起吞掉。
+         以前只要出现一个 <script> 就 return ''，整块内容凭空消失。 */
+      h = h.replace(/<(script|style|iframe|object|embed|form|input)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+           .replace(/<(script|style|iframe|object|embed|form|input)\b[^>]*\/?>/gi, '');
       var names = h.match(/<\/?([a-zA-Z][a-zA-Z0-9-]*)/g);
       if (!names) return '';   // 纯注释之类，没有标签
       for (var i = 0; i < names.length; i++) {
@@ -648,8 +662,36 @@
       path.split('/').map(encodeURIComponent).join('/');
   }
 
+  /** 把渲染后的 HTML 片段转成纯文本（用于 alt 这类只收文字的属性）。 */
+  function plainText(html) {
+    if (!html) return '';
+    try {
+      var d = document.createElement('div');
+      d.innerHTML = String(html);
+      return d.textContent || '';
+    } catch (e) {
+    try{window.__diagJs&&window.__diagJs("md.js",e)}catch(__diagIgnored){} return String(html).replace(/<[^>]*>/g, ''); }
+  }
+
   function mdLink(href, text) {
     if (!href) return U.esc(text || '');
+    /*
+      ══ HTML 标签被当纯文本显示的根因 ══
+
+      marked v12 的 renderer.link 第三个参数是「parseInline 已渲染好的
+      HTML 片段」，不是原始 markdown 文本。下面原来一律 U.esc(text)，
+      于是 [<a class="mention" ...>@DeepLine</a>](url) 这类写法、
+      以及链接文字里的 <strong>/<span>/<kbd>，全被转义成一串字面的
+      "<a class=...>…</a>" —— 电脑网页正常，App 里却摊着一排 HTML 标签。
+
+      这里改成：已渲染的片段原样交给 DOMPurify（render / mountHtml 后面
+      都有净化兜底，script / 事件属性留不下来）；只有「没给文字、拿 href
+      当文字」时那个 href 才是未转义的原始串，必须 esc。
+    */
+    var label = (text === undefined || text === null || text === '') ? U.esc(href) : text;
+    /* 链接文字本身已经是 <a>（文档里直接写了 HTML 链接）：别再外面套一层，
+       DOMPurify 拆嵌套 <a> 会留下一枚空链接。href 规整交给 postMount。 */
+    if (/<a\b/i.test(label)) return label;
     if (isVideo(href)) return videoTag(href, 'md-probe');      // 裸的视频链接 → 直接内嵌播放器
     if (ATTACH_RE.test(href)) return videoTag(href, 'md-probe'); // 无扩展名的上传附件 → 乐观当视频，失败自动降级
     /* 裸的图片链接 → 就地显示，可点开。
@@ -664,25 +706,28 @@
     if (/^https?:/i.test(href)) {
       var norm = normalizeLink(href);
       if (norm.charAt(0) === '#') {
-        return '<a href="' + U.esc(norm) + '">' + U.esc(text || href) + '</a>';
+        return '<a href="' + U.esc(norm) + '">' + label + '</a>';
       }
-      return '<a href="' + U.esc(norm) + '" target="_blank" rel="noopener">' + U.esc(text || href) + '</a>';
+      return '<a href="' + U.esc(norm) + '" target="_blank" rel="noopener">' + label + '</a>';
     }
-    if (/^#/.test(href)) return '<a href="' + U.esc(href) + '">' + U.esc(text || href) + '</a>';
+    if (/^#/.test(href)) return '<a href="' + U.esc(href) + '">' + label + '</a>';
     /* 站内相对路径（x、./x、../x、/x）——以前这里写死 blob/HEAD 且不认
      * 「./ 开头」「/ 开头」，漏网的直接输出相对 href，就是 file:// 导航的源头之一。
      * 现在统一交给 normalizeLink：ref 用当前渲染上下文的，不再钉死 HEAD。 */
     if (window.MDContext.repo) {
       var nb = normalizeLink(href);
       if (nb && nb.charAt(0) === '#') {
-        return '<a href="' + U.esc(nb) + '">' + U.esc(text || href) + '</a>';
+        return '<a href="' + U.esc(nb) + '">' + label + '</a>';
       }
     }
-    return '<a href="' + U.esc(href) + '">' + U.esc(text || href) + '</a>';
+    return '<a href="' + U.esc(href) + '">' + label + '</a>';
   }
 
-  function inlineExtras(src) {
-    var repo = window.MDContext.repo;
+  /**
+   * 只在一块「纯文本」上做 @ / # / SHA 自动链接。
+   * 从原来的 inlineExtras 拆出来，因为现在要先避开 HTML 标签与属性。
+   */
+  function linkifyText(src, repo) {
     src = src.replace(/(^|[^\w@/])@([a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38})/g,
       function (m, pre, name) {
         if (/^(?:action|actions|apps|auth|blog|business|collections|contact|customer|docs|edu|enterprise|events|explore|features|gist|github|help|issues|jobs|login|marketplace|mirrors|notifications|orgs|pages|pricing|pulls|readme|security|settings|shop|showcases|sponsors|stars|status|topics|trending|users|watching)$/i.test(name)) return m;
@@ -702,6 +747,28 @@
         });
       }
     return src;
+  }
+
+  function inlineExtras(src) {
+    var repo = window.MDContext.repo;
+    /*
+      文档里本来就写着 HTML 时，自动链接不能往标签里插东西：
+        · @mention 正则命中 <a ...>@DeepLine</a> 里的 @DeepLine，
+          会再包一层 <a>，DOMPurify 拆开后变成一个空链接 + 一个链接；
+        · #123 / SHA 正则会撕开 href / src / class 属性里的十六进制串。
+      先把已有的 <a>…</a> 整段（含内容）摘出来占位，再把剩余部分按
+      HTML 标签切段，只在标签之间的纯文本上跑自动链接，最后还原。
+    */
+    var holds = [];
+    src = String(src).replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi, function (m) {
+      holds.push(m);
+      return '\u0001GHA' + (holds.length - 1) + '\u0001';
+    });
+    var segs = src.split(/(<[^>]*>)/);
+    for (var i = 0; i < segs.length; i += 2) segs[i] = linkifyText(segs[i], repo);
+    return segs.join('').replace(/\u0001GHA(\d+)\u0001/g, function (m, n) {
+      return holds[+n] || m;
+    });
   }
 
   /* mount / mountHtml 共用的后处理：链接规整、图片点击与兜底、预热、视频降级。 */
