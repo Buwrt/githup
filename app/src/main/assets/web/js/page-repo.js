@@ -1134,7 +1134,7 @@
     var PREFETCH_ANON_CAP = 8;         // 未登录时防匿名 60 次/小时限流
     var PREFETCH_CONCURRENCY = 2;      // 低并发 + 每帧让路，别把主线程和网络占满
     var DISK_BATCH = 8;                // 对齐 Java ImageProxy.PREFETCH_LIMIT
-    var MAX_SINGLE = 2 * 1024 * 1024;  // 单张超过 2MB 不预取，点开时再拉
+    var MAX_SINGLE = 512 * 1024;      // 单张 ≤512KB 才预取；大图点开时走三通道，避免大 base64 注入主线程
     var cache = Object.create(null);  // key -> { uri, chars, mime, size, at }
     var inflight = Object.create(null); // key -> Promise<uri>
     var chars = 0;
@@ -1200,14 +1200,14 @@
     /** 三条通道，依次兜底；全都走原生网络栈，不让 WebView 碰 raw 域名 */
     function fetchOne(repo, ref, path) {
       var full = repo.full_name, enc = encodePath(path);
-      return window.API.get('/repos/' + full + '/contents/' + enc, { ref: ref }, { cache: 60000 })
+      return window.API.get('/repos/' + full + '/contents/' + enc, { ref: ref }, { cache: 60000, tag: 'ri' })
         .then(function (r) {
           var f = r && r.data;
           if (f && f.content) return { uri: uriOf(path, f.content), size: f.size || 0, sha: f.sha || '' };
           /* /contents 对大文件不给 content，但给了 blob sha —— 换 git/blobs */
           var sha = f && f.sha;
           if (!sha) throw new Error(window.I18n.t('文件内容为空'));
-          return window.API.get('/repos/' + full + '/git/blobs/' + sha, null, { cache: 60000 })
+          return window.API.get('/repos/' + full + '/git/blobs/' + sha, null, { cache: 60000, tag: 'ri' })
             .then(function (b) {
               var d = b && b.data;
               return { uri: uriOf(path, d && d.content), size: (d && d.size) || 0, sha: sha };
@@ -1220,7 +1220,7 @@
             encodeURIComponent(ref) + '/' + enc;
           var t = (window.API && window.API.getToken) ? window.API.getToken() : '';
           return window.Native.httpB64(url,
-            t ? { Authorization: 'Bearer ' + t, Accept: '*/*' } : { Accept: '*/*' })
+            t ? { Authorization: 'Bearer ' + t, Accept: '*/*' } : { Accept: '*/*' }, 'ri')
             .then(function (res) {
               if (!res || res.status !== 200 || !res.body) throw new Error('HTTP ' + (res && res.status));
               return { uri: uriOf(path, res.body), size: 0, sha: '' };
@@ -1355,6 +1355,33 @@
       timers.forEach(function (id) { clearTimeout(id); });
       timers = [];
       paintKeys.length = 0;
+      /* 前端这一侧：把待回调直接摘掉。
+         _cb 找不到 pending[id] 就原样返回，连 parseJSON 那次大字符串
+         解析都不会跑；bigParts 里没收齐的分片也清掉。 */
+      try {
+        var N = window.Native;
+        if (N && typeof N.cancelTag === 'function') N.cancelTag('ri');
+        else if (N && N.pending) {
+          Object.keys(N.pending).forEach(function (id) {
+            if (id.indexOf('ri') === 0) delete N.pending[id];
+          });
+        }
+        if (N && N.bigParts) {
+          Object.keys(N.bigParts).forEach(function (id) {
+            if (id.indexOf('ri') === 0) delete N.bigParts[id];
+          });
+        }
+      } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
+      /* 原生那一侧：已经提交到 8 线程池的请求没法从 JS 撤回，
+         但可以通知它「回来别注入」。少了这一步，切到搜索页后那些
+         在途大图仍会一次性 evaluateJavascript 几 MB 字符串，
+         把用户点结果的那一下顶掉好几秒。 */
+      try {
+        if (window.NativeBridge && typeof window.NativeBridge.cancelHttp === 'function')
+          window.NativeBridge.cancelHttp('ri');
+      } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
     }
 
     return { key: key, isImage: isImage, extMime: extMime, load: load,

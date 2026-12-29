@@ -74,6 +74,16 @@ public class JsBridge {
      * 排队 —— 表现就是打开了翻译之后，页面骨架屏转个不停。 */
     private final ExecutorService pool = Executors.newFixedThreadPool(8);
     private static final String TOKEN_KEY = "gh_token";
+    /* 在途网络请求的 id 集合 + 已取消 id 集合。
+     * 前端切页时只能停掉自己的定时器和代际号，拦不住**已经提交给原生**
+     * 的请求：它们回来照样 runOnUiThread → evaluateJavascript，把几 MB 的
+     * base64 字符串注入 WebView 主线程。用户点搜索结果时若撞上这一下，
+     * 点击就得排队好幾秒，看着就是「点不进去 / 卡屏」。
+     * 给前端一条 cancelHttp(prefix)：在途回调直接丢弃，一个字节都不注入。 */
+    private final java.util.Set<String> activeHttp = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    private final java.util.Set<String> droppedHttp = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
 
     /*
      * 「记住的令牌」—— 退出登录时不删的那一分。
@@ -371,8 +381,27 @@ public class JsBridge {
     }
 
     /* ---------------- 网络 ---------------- */
+    /** 前端切页时调用：把某个前缀的在途请求标记为「回来也别回调」。 */
+    @JavascriptInterface
+    public void cancelHttp(String prefix) {
+        if (prefix == null || prefix.isEmpty()) return;
+        for (String id : activeHttp) {
+            if (id.startsWith(prefix)) {
+                droppedHttp.add(id);
+                activeHttp.remove(id);
+            }
+        }
+    }
+    /** 回调落地前过一道闸：被取消的请求连 runJs 都不发。 */
+    private boolean dropIfCancelled(String id) {
+        boolean dropped = droppedHttp.remove(id);
+        activeHttp.remove(id);
+        return dropped;
+    }
+
     @JavascriptInterface
     public void http(String id, String method, String url, String body, String headersJson) {
+        activeHttp.add(String.valueOf(id));
         pool.execute(() -> {
             try {
                 Map<String, String> headers = new HashMap<>();
@@ -385,6 +414,7 @@ public class JsBridge {
                     }
                 }
                 Http.Response r = Http.request(method, url, body, headers);
+                if (dropIfCancelled(String.valueOf(id))) return;
                 String js = "window.Native._cb(" + JSONObject.quote(String.valueOf(id)) + ","
                         + r.code + "," + JSONObject.quote(r.body == null ? "" : r.body) + ","
                         + JSONObject.quote(r.headers == null ? "{}" : r.headers) + ")";
@@ -393,6 +423,7 @@ public class JsBridge {
             Diag.caught(Diag.NATIVE, t);
                 String msg = t.getMessage();
                 if (msg == null) msg = t.getClass().getSimpleName();
+                if (dropIfCancelled(String.valueOf(id))) return;
                 String js = "window.Native._cb(" + JSONObject.quote(String.valueOf(id)) + ",0,"
                         + JSONObject.quote("") + "," + JSONObject.quote("{\"error\":" + JSONObject.quote(msg) + "}") + ")";
                 runJs(js);
@@ -410,6 +441,7 @@ public class JsBridge {
      */
     @JavascriptInterface
     public void httpB64(String id, String url, String headersJson) {
+        activeHttp.add(String.valueOf(id));
         pool.execute(() -> {
             try {
                 Map<String, String> headers = new HashMap<>();
@@ -488,6 +520,7 @@ public class JsBridge {
      * 全程走 runOnUiThread，同一线程的 post 是 FIFO，顺序不会乱。
      */
     private void emitB64(String id, int code, String body, String headers) {
+        if (dropIfCancelled(String.valueOf(id))) return;   // 分片下发也一并作废
         String b = body == null ? "" : body;
         String qid = JSONObject.quote(String.valueOf(id));
         String qh = JSONObject.quote(headers == null ? "{}" : headers);

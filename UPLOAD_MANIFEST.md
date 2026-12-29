@@ -15,44 +15,43 @@
 ## 本版产物
 
 - 版本 `1.2.21` / `versionCode 1002021` / 包名 `com.hubmobile.app` / 软件名 `githup`
-- APK SHA-256：`9f00759d61b8e105f14cf5f651cd4f680d3df00f947dba4aff2f7d80c5437c34`
-- APK 大小：`1453035` B
-- 源码指纹 `src_sha256`：`26b9892779455f4c9bbe882e66526ec08acd78fc1b1b76bd292f7a5f37f64662`
+- APK SHA-256：`68d8e66694cf7372e95b74d2ae4eb6fcd60c94d51b55c22e509180bb288b7553`
+- APK 大小：`1454079` B
+- 源码指纹 `src_sha256`：`1745cdc94dac9d9d785473919a82b672e8e869d2aac5609351a08f28d9f54b79`
 - 官方签名证书未变（同版本换包，可直接覆盖安装）
 
 ## 本轮内容
 
-**修复切页延迟 5~6 秒与「突然什么都点不了」**
+**修复在途请求注入导致的卡屏（搜索结果点不进去）**
 
 ### 用户反馈
 
-从主页切到搜索，点击后要延迟约 5~6 秒才切换；
-用着用着突然什么都点不了，点什么都没反应。
+更新后仍有延迟；搜完项目等了一下，点其中一个项目点不进去、卡屏；
+搜索卡屏十次有三到四次，之前没人反映过卡屏。
 
-### 真因（代码里确实存在）
+### 真因
 
-目录图片全量预取的每个完成回调都排一次 pump，并发从 2 路指数膨胀
-到 2→4→8→16→32，50 张图的 base64 回调挤进同一帧；
-Java 侧 runOnUiThread → evaluateJavascript 再逐张注入大字符串，
-WebView 主线程被长任务占满，点击事件只能排队。
-残留的 #sheet-root / #viewer-root 全屏层也会造成「点什么都没反应」。
+上一轮只在前端停掉定时器与代际号，但已经提交给原生 8 线程池的图片请求
+没法从 JS 撤回：回来照样 runOnUiThread → evaluateJavascript 把几 MB
+base64 注入 WebView 主线程，正好把点搜索结果那一下顶掉。
+是否撞上在途请求是随机的，对应「十次卡三四次」。
 
 ### 改法
 
-- `js/page-repo.js`：`pumpScheduled` 一次只排一个 pump，每轮让出一帧；
-  并发 3 → 2；缩略图改 `queuePaint` 攒一帧批量刷；
-  `RepoImage.cancel()` 清定时器 + gen 代际号作废在途回调；
-- `js/app.js`：`Router.render` 一进来就 cancel 上一代预取；
-  末尾加全屏层残留自救（超过 20 秒 + 连点 3 次 + 无路由变化才收），
-  不动设备锁遮罩与强制弹层；
+- `js/api.js`：Native.http / httpB64 支持 tag 前缀，图片请求打 ri；
+  新增 cancelTag(tag) 收 pending 并让 inflight 去重表正常清理；
+- `java/.../JsBridge.java`：activeHttp / droppedHttp 并发集合 +
+  cancelHttp(prefix)；http() 与 emitB64() 回调前过 dropIfCancelled；
+- `js/page-repo.js`：cancel() 同步通知前后两端；单张上限 2MB → 512KB；
+- `js/app.js`：卡住的全屏层自救 20 秒/3 次 → 8 秒/2 次；
 - CSS、词条、guard、主体与整体算法全部不变。
 
 ### 验证
 
-卡顿修复 13 项：50 张目录同一毫秒最多 2 个请求、组间有让帧间隔、
-切页后请求数立即停止增长、Router.render 同步执行、
-残留 sheet / viewer 均能自救；全量缓存 15 项、图片 29 项、
-搜索 37 项、第 18 节 26 项回归全过。
+取消链路 19 项：切页后原生在途集合清空、前端 pending 清空、
+再进同目录预取仍可跑（inflight 已清）、点击到 Router.go 仅 1ms；
+卡顿修复 13 项、全量缓存 15 项、图片 29 项、搜索 37 项、
+第 18 节 26 项回归全过。
 
 按用户要求：先改 `Buwrt/githup-release`、再同步另两库；APK 只由私库构建，
 三库发放页统一挂这同一枚包；版本号仍为 1.2.21 / 1002021。

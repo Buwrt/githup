@@ -457,6 +457,26 @@ Markdown 代码块、PR diff、Gist 的字号全写死在 `app.css`（`12.5px` /
   静默更新、版本号裁决、日志清理）未动。
 - 验证：卡顿修复 13 项（切页取消 / 并发收敛 / 让帧 / 残留自救 / 静态检查）、
   全量缓存 15 项、图片交互 29 项、搜索交互 37 项、第 18 节 26 项回归全过。
+- **修复在途请求注入导致的卡屏（搜索结果点不进去）**
+  · 上一轮只在前端停定时器与代际号，已经提交给原生 8 线程池的
+    图片请求撤不回来：回来照样 runOnUiThread → evaluateJavascript
+    注入几 MB base64，正好把点搜索结果那一下顶掉；
+    是否撞上在途请求是随机的，对应「十次卡三四次」。
+  · `api.js`：Native.http / httpB64 支持 tag 前缀，图片请求打 `ri`；
+    新增 `cancelTag(tag)` 收掉 pending 并让 inflight 去重表正常清理；
+    取消错误带 cancelled 标记，不污染请求失败日志。
+  · `JsBridge.java`：activeHttp / droppedHttp 两个并发集合 +
+    `cancelHttp(prefix)`；`http()` 与 `emitB64()` 回调前过
+    `dropIfCancelled`，被取消的请求一个字节都不注入主线程。
+  · `page-repo.js`：cancel() 同步通知前后两端；
+    单张预取上限 2MB → 512KB（大图点开时走三通道兜底）；
+  · `app.js`：卡住的全屏层自救 20 秒/3 次 → 8 秒/2 次，更快脱困。
+- 改 `js/page-repo.js`、`js/app.js`、`js/api.js`、`java/.../JsBridge.java`；
+  CSS、词条、guard 42 条、全站 1056 条规则均不变；
+  主体与整体算法（下载换道、SHA 校验、静默更新、版本号裁决、日志清理）未动。
+- 验证：取消链路 19 项（在途请求 / 原生 cancelHttp / inflight 清理 /
+  点击 1ms 到路由 / Java 静态检查）、卡顿修复 13 项、全量缓存 15 项、
+  图片交互 29 项、搜索交互 37 项、第 18 节 26 项回归全过。
 
 ---
 

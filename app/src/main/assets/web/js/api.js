@@ -16,12 +16,31 @@
     has: function () { return !!(window.NativeBridge && typeof window.NativeBridge.http === 'function'); },
     TIMEOUT: 30000,   // 30 秒没回音就判失败，别让界面一直等
     pending: Object.create(null),
+    /** 切页时收掉某一前缀的挂起请求：让 Promise 正常结束，
+        这样 req() 的 inflight 去重表会自行清理，下次进同一目录不会撞上
+        一个永远不 resolve 的 Promise（那会让图片一直转圈）。 */
+    cancelTag: function (tag) {
+      var self = this, n = 0;
+      Object.keys(this.pending).forEach(function (id) {
+        if (id.indexOf(tag) !== 0) return;
+        var p = self.pending[id];
+        delete self.pending[id];
+        try {
+          var e = new Error('cancelled'); e.cancelled = true;
+          p.reject(e);
+        } catch (x) {}
+        n++;
+      });
+      return n;
+    },
     seq: 1,
-    http: function (method, url, body, headers) {
+    /* tag 只用来给 id 加前缀：切页时原生能按前缀把这一类在途请求一次性
+       作废，不把大 base64 注入主线程。其余调用不传，id 仍是 'r' 开头。 */
+    http: function (method, url, body, headers, tag) {
       var self = this;
       if (!this.has()) return Promise.reject(new Error('no bridge'));
       return new Promise(function (resolve, reject) {
-        var id = 'r' + (self.seq++);
+        var id = (tag || 'r') + (self.seq++);
         // 原生层若因异常没有回调，这里必须自己收场，否则这个 Promise
         // 会永远挂起，调用方既不成功也不失败，界面就卡在转圈。
         var timer = setTimeout(function () {
@@ -88,12 +107,12 @@
      * 而仓库列表能正常加载 —— 因为走的是原生通道。图片也走同一条路，
      * 拉回来转 data URI。图片大、网络慢，超时放宽到 60 秒。
      */
-    httpB64: function (url, headers) {
+    httpB64: function (url, headers, tag) {
       var self = this;
       if (!(window.NativeBridge && typeof window.NativeBridge.httpB64 === 'function'))
         return Promise.reject(new Error('no bridge'));
       return new Promise(function (resolve, reject) {
-        var id = 'b' + (self.seq++);
+        var id = (tag || 'b') + (self.seq++);
         var timer = setTimeout(function () {
           if (self.pending[id]) {
             delete self.pending[id];
@@ -1349,7 +1368,7 @@
 
     var p;
     if (Native.has()) {
-      p = Native.http(method, url, body, headers).then(function (res) {
+      p = Native.http(method, url, body, headers, opts.tag).then(function (res) {
         var data = parseJSON(res);
         if (res.status >= 400) throw makeError(res, data);
         // 204/205/304 本来就无体；其余情况解不出内容按故障处理，别把 null 往下传
@@ -1435,6 +1454,7 @@
   }
 
   function reportReqFail(method, path, err, opts) {
+    if (err && err.cancelled) return;          // 主动切页取消，不是故障
     if (opts && opts.noLog) return;
     if (_reqCount >= REQ_LOG_MAX) return;
     var status = err && (err.status || err.code) || 0;
@@ -1642,7 +1662,7 @@
      * 拿输出的哈希对「设置 → 关于 → 源码指纹」里显示的那串，
      * 一致就说明手上的包确实来自这份源码。
      */
-    SRC_SHA256: '26b9892779455f4c9bbe882e66526ec08acd78fc1b1b76bd292f7a5f37f64662'
+    SRC_SHA256: '1745cdc94dac9d9d785473919a82b672e8e869d2aac5609351a08f28d9f54b79'
   };
 
   window.API = API;

@@ -2075,8 +2075,8 @@
     if (!el) { shownAt = 0; taps = 0; return; }
     if (!shownAt) shownAt = Date.now();
     taps++;
-    /* 已经点了 3 下还停在同一页、且盖了 20 秒以上：判定为卡住的全屏层 */
-    if (taps >= 3 && Date.now() - shownAt > 20000 && location.hash === lastHash) {
+    /* 已经点了 2 下还停在同一页、且盖了 8 秒以上：判定为卡住的全屏层 */
+    if (taps >= 2 && Date.now() - shownAt > 8000 && location.hash === lastHash) {
       try {
         if (el.id === 'sheet-root' && window.UI && UI.closeSheet) UI.closeSheet();
         else if (el.id === 'viewer-root' && window.UI && UI.closeViewer) UI.closeViewer();
