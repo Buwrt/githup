@@ -593,6 +593,21 @@
         window.API.get('/user/repos', { sort: 'pushed', per_page: 100 }, { cache: 30000 }).catch(function () { return { data: [] }; })
       ]).then(function (rs) {
         if (epoch !== window.Router.viewEpoch) return;
+        /* 防御：repoActivity 的定义物理上落在「搜索」块尾部，整块回退到
+           1.2.20 时曾一起被切掉，首页这里裸调用直接抛
+           "repoActivity is not defined"，被 UI.errorBox 摊成整页错误。
+           现在统一走 window.repoActivity，没设置时用等价内联兜底
+           （pushed_at / updated_at 取较新者），与 page-repo.js 口径一致，
+           不再依赖函数声明提升或脚本尾部是否在。 */
+        var ra = window.repoActivity || function (r) {
+          if (!r) return '';
+          var pp = r.pushed_at ? Date.parse(r.pushed_at) : 0;
+          var uu = r.updated_at ? Date.parse(r.updated_at) : 0;
+          if (!isFinite(pp)) pp = 0;
+          if (!isFinite(uu)) uu = 0;
+          return uu > pp ? (r.updated_at || r.pushed_at || '')
+                         : (r.pushed_at || r.updated_at || '');
+        };
         var me = rs[0] && rs[0].data;
         /*
           ⚠️ 这里以前是 .filter(function (r) { return !r.fork; })。
@@ -608,7 +623,7 @@
         /* 服务端 sort=pushed 排不出「刚 Star」的顺序（star 不动 pushed_at），
            本地按 repoActivity 重排一次，保证时间最新的排最前。 */
         myRepos = myRepos.slice().sort(function (a, b) {
-          return (Date.parse(repoActivity(b)) || 0) - (Date.parse(repoActivity(a)) || 0);
+          return (Date.parse(ra(b)) || 0) - (Date.parse(ra(a)) || 0);
         });
         /*
          * /user 的响应体必须拿到才往下渲染 —— 这个页面每一处都在读 me.login。
@@ -656,7 +671,7 @@
                    extra（repoRow 里有防坑注释）。time 传 repoActivity(r)：
                    git push 和刚 Star 都能让这串时间变成「几分钟前」，
                    上面排序用的也是同一个值，不会出现「排 A 写 B」。 */
-                return window.repoRow(r, '', { time: repoActivity(r) });
+                return window.repoRow(r, '', { time: ra(r) });
               }).join('') + '</div>'
             : UI.empty('repo', window.I18n.t("还没有仓库"), window.I18n.t("点击「新建」创建第一个仓库"))) +
           '</div>';
