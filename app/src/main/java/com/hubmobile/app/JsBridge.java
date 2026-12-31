@@ -84,6 +84,12 @@ public class JsBridge {
             new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
     private final java.util.Set<String> droppedHttp = java.util.Collections.newSetFromMap(
             new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    /* 已作废的「代前缀」队列：cancelHttp('gN_') 记的是一类请求，不是某几个 id。
+       光靠遍历 activeHttp 不够 —— emitB64 在入口就调过 dropIfCancelled，
+       那个 id 已从 activeHttp 移除，可它的几十个 _chunk 还在路上。
+       记下前缀后，这些迟到者回来时一样能被认出来。限长 16 代防累积。 */
+    private final java.util.Deque<String> droppedPrefixes =
+            new java.util.concurrent.ConcurrentLinkedDeque<String>();
 
     /*
      * 「记住的令牌」—— 退出登录时不删的那一分。
@@ -385,6 +391,8 @@ public class JsBridge {
     @JavascriptInterface
     public void cancelHttp(String prefix) {
         if (prefix == null || prefix.isEmpty()) return;
+        droppedPrefixes.addLast(prefix);
+        while (droppedPrefixes.size() > 16) droppedPrefixes.pollFirst();
         for (String id : activeHttp) {
             if (id.startsWith(prefix)) {
                 droppedHttp.add(id);
@@ -392,9 +400,18 @@ public class JsBridge {
             }
         }
     }
+    /** 纯查询：这个 id 属于已作废的代吗（不消费标记，供分片循环反复调用）。 */
+    private boolean isCancelled(String id) {
+        if (droppedHttp.contains(id)) return true;
+        for (String p : droppedPrefixes) {
+            if (id.startsWith(p)) return true;
+        }
+        return false;
+    }
     /** 回调落地前过一道闸：被取消的请求连 runJs 都不发。 */
     private boolean dropIfCancelled(String id) {
-        boolean dropped = droppedHttp.remove(id);
+        boolean dropped = isCancelled(id);
+        droppedHttp.remove(id);
         activeHttp.remove(id);
         return dropped;
     }
@@ -530,7 +547,14 @@ public class JsBridge {
         }
         int n = (b.length() + B64_CHUNK - 1) / B64_CHUNK;
         runJs("window.Native._begin(" + qid + "," + code + "," + n + "," + qh + ")");
+        /*
+          逐片复查取消闸：cancelHttp('gN_') 可能正好落在 _begin 之后、
+          剩余 _chunk 已经排进 runOnUiThread 队列之前。以前只在 emitB64
+          入口查一次，剩下那几十片照样注入主线程，构成「切页等 7~8 秒」
+          的最后一截。这里每片前再看一眼，代被作废就立刻停发。
+        */
         for (int i = 0; i < n; i++) {
+            if (isCancelled(String.valueOf(id))) return;
             int end = Math.min(b.length(), (i + 1) * B64_CHUNK);
             runJs("window.Native._chunk(" + qid + "," + i + ","
                     + JSONObject.quote(b.substring(i * B64_CHUNK, end)) + ")");

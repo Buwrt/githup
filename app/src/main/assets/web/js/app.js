@@ -1050,6 +1050,36 @@
     return list.length > 0 ? list.length : 0;
   }
 
+  /* ---------------- 统一节拍器 ----------------
+   * 所有常驻轮询集中到一条 2 秒主循环，各自按周期触发。
+   * document.hidden 为真（切后台 / 锁屏 / WebView 被 pause）时整组停摆，
+   * visibilitychange 与原生 AppOnResume 各补一拍。
+   * 后台不再持续发请求，回前台也不会把攒下的活一次性灌进主线程。 */
+  var tickJobs = [], tickLast = Object.create(null), tickTimer = null;
+  App.addTick = function (name, ms, fn) { tickJobs.push({ name: name, ms: ms, fn: fn }); };
+  App.runTicks = function (force) {
+    if (!force && typeof document !== 'undefined' && document.hidden) return 0;
+    var now = Date.now(), ran = 0;
+    for (var i = 0; i < tickJobs.length; i++) {
+      var j = tickJobs[i];
+      if (!force && now - (tickLast[j.name] || 0) < j.ms) continue;
+      tickLast[j.name] = now;
+      try { j.fn(); ran++; } catch (e) {
+    try{window.__diagJs&&window.__diagJs("app.js",e)}catch(__diagIgnored){} }
+    }
+    return ran;
+  };
+  App.startTicker = function () {
+    if (tickTimer) return;
+    tickTimer = setInterval(function () { App.runTicks(false); }, 2000);
+    try {
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) App.runTicks(true);
+      });
+    } catch (e) {}
+    App.runTicks(true);   // 首帧立刻补一次，不等第一个 2 秒
+  };
+
   window.App = App;
 
   /* ---------------- 路由解析 ---------------- */
@@ -1358,6 +1388,16 @@
         的回调不需要这个 —— 页面被清空后子容器已脱离文档，写了也看不见。
       */
       Router.viewEpoch = (Router.viewEpoch || 0) + 1;
+      /* 切页第一件事：作废上一渲染代的全部在途请求。
+         包括目录图（ri）、README / 头像（b）、普通接口（r）以及将来
+         新增的任何 tag —— 不再靠逐个枚举补漏。原生侧收到
+         cancelHttp('gN_') 后连 evaluateJavascript 都不发，所以这次点击
+         和渲染不会被上一页的 base64 回灌顶到 7~8 秒之后。 */
+      try {
+        if (window.Native && window.Native.cancelGeneration) window.Native.cancelGeneration();
+        if (window.Native && window.Native.setGeneration) window.Native.setGeneration(Router.viewEpoch);
+      } catch (e) {
+    try{window.__diagJs&&window.__diagJs("app.js",e)}catch(__diagIgnored){} }
       /* 切页先把后台图片预取停掉：上一页若有 50 张图的目录，
          它的 base64 回调还在往 WebView 主线程里排队，会把这一次的
          点击和渲染顶到 5~6 秒之后（真机反馈「点搜索不立马切换」）。 */
@@ -1615,14 +1655,19 @@
       */
       try { if (window.Onboarding) window.Onboarding.autoStart(); } catch (e) {
     try{window.__diagJs&&window.__diagJs("app.js",e)}catch(__diagIgnored){} /* 引导挂了也不能影响启动 */ }
-      setInterval(function () { App.refreshBadge(); }, 120000);
+      /* 常驻轮询统一挂到 App.ticker：一条 2 秒主循环按各自周期触发，
+         页面不可见时整组停摆、回前台补一次。以前是 3 条各自 setInterval
+         在后台照跑，叠加在途请求后回前台一瞬间全挤进主线程。 */
+      App.addTick('badge', 120000, function () { App.refreshBadge(); });
       /* 应用库角标 5 分钟刷一次：读的是本地台账，毫秒级、零请求。
          真正联网的窗口检查由 LibBadge 的 15 分钟节流把关，且后台
          NotifWatchReceiver 那轮已用 ETag 条件请求写过台账 ——
          所以这里大部分调用只是把后台发现的新版立刻画到底栏上。 */
-      setInterval(function () { App.refreshLibBadge(); }, 300000);
+      App.addTick('libBadge', 300000, function () { App.refreshLibBadge(); });
       /* 右上角下载入口的角标：2 秒一刷（没入口时函数自己立刻返回，不打扰） */
-      setInterval(function () { App.refreshDownloadBadge(); }, 2000);
+      /* 下载入口角标：原来 2 秒一刷，降到 5 秒并受隐藏门管控 */
+      App.addTick('dlBadge', 5000, function () { App.refreshDownloadBadge(); });
+      App.startTicker();
 
       /*
         打开软件的瞬间就检查更新 —— 不等延时、不等界面渲染完。
@@ -1856,8 +1901,8 @@
           try { if (window.App && App.applyDeviceClass) App.applyDeviceClass(); } catch (e) {}
           try { if (window.App && App.applySafeInsets) App.applySafeInsets(); } catch (e) {}
         }, 140);
-      App.refreshBadge();
-      App.refreshLibBadge();
+      /* 回前台补一拍所有轮询（隐藏期间主循环是停摆的） */
+      try { App.runTicks(true); } catch (e) {}
       /* 安全区可能变了（横竖屏、导航方式切换、部分机型状态栏高度随设置变化），
          每次回前台都对一次。 */
       App.applySafeInsets();
@@ -2065,11 +2110,13 @@
   }
   /* 从「层出现」就开始计时，不是从第一次点击才开始 ——
      用户遇到点不动时通常连点几下就放弃了，等不到点击后再熬 20 秒。 */
-  setInterval(function () {
-    var el = layer();
-    if (!el) { shownAt = 0; taps = 0; return; }
-    if (!shownAt) shownAt = Date.now();
-  }, 2000);
+  try {
+    App.addTick('watchdog', 2000, function () {
+      var el = layer();
+      if (!el) { shownAt = 0; taps = 0; return; }
+      if (!shownAt) shownAt = Date.now();
+    });
+  } catch (e) {}
   document.addEventListener('click', function () {
     var el = layer();
     if (!el) { shownAt = 0; taps = 0; return; }

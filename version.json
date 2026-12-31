@@ -2,10 +2,10 @@
   "version": "1.2.22",
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.22/githup-v1.2.22.apk",
   "name": "githup v1.2.22",
-  "published": "2026-12-30",
-  "size": 1454059,
-  "sha256": "d7f89eec4b8c3d26fa285f218b85bad1d6a6f744ce8ea033366b8f5170ef22be",
+  "published": "2026-12-31",
+  "size": 1455795,
+  "sha256": "7d80f1366938d22621a625163fddb9cf19cd0a57e727a0cb6e9d9e48e7cf29a8",
   "src_sha256": "6983a065964f24126ce3e264a53bf16be8ac8d529973f4bdd0708563cdaa9404",
-  "notes": "githup v1.2.22 · versionCode 1002022 · 软件名 githup（同版本换包）。按用户要求：搜索页源码整块回退到 1.2.20 版本，修掉「现在搜索要卡顿好久、一直停在骨架屏」。后期在 P.search 块里叠了组字保护(compositionstart/end)、同词在途复用、35 秒 loading 锁、12 秒骨架兜底、纯数字 ID 双通道等一堆防护；在部分 ROM 的 WebView 上组字事件时序不齐或一次在途请求没回来时，这些锁会把后续搜索全挡住，骨架屏一直不消 —— 1.2.20 时搜索两三秒就出结果。本轮把 page-home.js 的「搜索」整块（1016 行 / 52551 B，含历史记录界面、类型页签、筛选排序、防抖、请求链与结果渲染）精确替换回 v1.2.20 tag 的字节；块外全部保持当前版本不变（Device Flow、repoActivity、在途请求可取消、目录图片全量缓存、后端目录检索、应用库搜索手写保护、md.js 的文档 HTML 修复等全在）。验证：jsdom 搜索流程冒烟 10 项全过（历史记录、6 个页签、900ms 防抖只发一次请求、q 是完整词、结果替换骨架、再点搜索不被锁住）；node --check 通过；CSS、词条、guard 42 条、主体与整体算法（下载换道、SHA 校验、静默更新比对、版本号裁决、日志清理）全部原样。三库统一发放由 Buwrt/githup-release 构建的官方签名底座包；软件名 githup；versionCode 1002022。",
+  "notes": "githup v1.2.22 · versionCode 1002022 · 软件名 githup（同版本换包）。本轮根治「越用越卡、切页延迟 7~8 秒」：所有原生请求按渲染代打 gN_ 前缀，切页一次作废上一代全部在途请求（含目录图 / README 图 / 分片下发），不再靠逐个 tag 补漏；常驻轮询合并为一条受隐藏门管控的节拍器，后台停摆、回前台补一拍。搜索页仍为 1.2.20 原字节，UI 设计与整体算法未改。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

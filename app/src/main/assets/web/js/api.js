@@ -16,13 +16,43 @@
     has: function () { return !!(window.NativeBridge && typeof window.NativeBridge.http === 'function'); },
     TIMEOUT: 30000,   // 30 秒没回音就判失败，别让界面一直等
     pending: Object.create(null),
-    /** 切页时收掉某一前缀的挂起请求：让 Promise 正常结束，
+    /* ────────────── 渲染代（根治跨页堆积）──────────────
+     * 以前切页靠逐个 tag 取消：'ri' 管目录图、'b' 管 README 图、
+     * 'r' 管普通请求……漏一个就有一批 base64 继续回灌主线程，
+     * 表现是「越用越卡、切页等 7~8 秒」，而且每次都得再补一个 tag。
+     *
+     * 现在所有原生请求 id 统一带 `gN_` 前缀（N = Router.viewEpoch）。
+     * 切页时 cancelGeneration() 一次作废上一代的全部在途请求：
+     * 前端 pending 收掉、原生 cancelHttp('gN_') 按前缀丢弃回调，
+     * 分片下发也在每片前复查。不再枚举 tag，制度上不再漏。 */
+    _gen: 0,
+    setGeneration: function (n) { this._gen = n | 0; },
+    cancelGeneration: function () {
+      var self = this, pre = 'g' + this._gen + '_', n = 0;
+      Object.keys(this.pending).forEach(function (id) {
+        if (id.indexOf(pre) !== 0) return;
+        var p = self.pending[id];
+        delete self.pending[id];
+        try { var e = new Error('cancelled'); e.cancelled = true; p.reject(e); } catch (x) {}
+        n++;
+      });
+      // 清掉这一代残留的分片登记，拼不齐的半截响应不该留到下一代
+      Object.keys(this.bigParts || {}).forEach(function (id) {
+        if (id.indexOf(pre) === 0) delete self.bigParts[id];
+      });
+      try {
+        if (window.NativeBridge && typeof window.NativeBridge.cancelHttp === 'function')
+          window.NativeBridge.cancelHttp(pre);
+      } catch (e) {}
+      return n;
+    },
+    /** 收掉某一类挂起请求（兼容带代前缀的 id）：让 Promise 正常结束，
         这样 req() 的 inflight 去重表会自行清理，下次进同一目录不会撞上
         一个永远不 resolve 的 Promise（那会让图片一直转圈）。 */
     cancelTag: function (tag) {
       var self = this, n = 0;
       Object.keys(this.pending).forEach(function (id) {
-        if (id.indexOf(tag) !== 0) return;
+        if (id.indexOf(tag) !== 0 && id.indexOf('_' + tag) < 0) return;
         var p = self.pending[id];
         delete self.pending[id];
         try {
@@ -40,7 +70,7 @@
       var self = this;
       if (!this.has()) return Promise.reject(new Error('no bridge'));
       return new Promise(function (resolve, reject) {
-        var id = (tag || 'r') + (self.seq++);
+        var id = 'g' + self._gen + '_' + (tag || 'r') + (self.seq++);
         // 原生层若因异常没有回调，这里必须自己收场，否则这个 Promise
         // 会永远挂起，调用方既不成功也不失败，界面就卡在转圈。
         var timer = setTimeout(function () {
@@ -112,7 +142,7 @@
       if (!(window.NativeBridge && typeof window.NativeBridge.httpB64 === 'function'))
         return Promise.reject(new Error('no bridge'));
       return new Promise(function (resolve, reject) {
-        var id = (tag || 'b') + (self.seq++);
+        var id = 'g' + self._gen + '_' + (tag || 'b') + (self.seq++);
         var timer = setTimeout(function () {
           if (self.pending[id]) {
             delete self.pending[id];
