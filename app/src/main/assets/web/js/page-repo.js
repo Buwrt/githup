@@ -6009,22 +6009,85 @@
       '<div class="set-group-title">仓库信息（只读）</div>' +
       '<div class="set-group">' +
       setInfoRow(window.I18n.t("默认分支"), repo.default_branch || '—') +
-      setInfoRow(window.I18n.t('议题'), repo.has_issues ? window.I18n.t('已启用') : window.I18n.t('已关闭')) +
-      setInfoRow('Projects', repo.has_projects ? window.I18n.t('已启用') : window.I18n.t('已关闭')) +
-      setInfoRow('Wiki', repo.has_wiki ? window.I18n.t('已启用') : window.I18n.t('已关闭')) +
-      setInfoRow('Discussions', repo.has_discussions ? window.I18n.t('已启用') : window.I18n.t('已关闭')) +
+      setToggleRow(window.I18n.t('议题'), 'has_issues', !!repo.has_issues, canEdit) +
+      setToggleRow('Projects', 'has_projects', !!repo.has_projects, canEdit) +
+      setToggleRow('Wiki', 'has_wiki', !!repo.has_wiki, canEdit) +
+      setToggleRow('Discussions', 'has_discussions', !!repo.has_discussions, canEdit) +
       setInfoRow(window.I18n.t("Fork 数量"), String(repo.forks_count)) +
       setInfoRow(window.I18n.t("Star 数量"), String(repo.stargazers_count)) +
       setInfoRow(window.I18n.t("创建时间"), U.date(repo.created_at)) +
       setInfoRow(window.I18n.t('最近推送'), U.timeAgo(repo.pushed_at)) +
       '</div>' +
       '<div class="card" style="padding:12px 14px;margin-top:12px"><div class="tiny muted">' +
-      window.I18n.t("议题 / Projects / Wiki / Discussions 的开关，GitHub 未开放 REST API，") +
-      window.I18n.t("需要前往网页端设置。</div></div>") +
+      window.I18n.t("四项开关就地生效：议题 / Projects / Wiki 走仓库更新接口，Discussions 走 GraphQL，需要仓库管理员权限。") +
+      window.I18n.t("Discussions 如果改不动，到网页端仓库设置里开启。</div></div>") +
       '<div class="card" style="margin-top:12px"><button class="btn block" id="s-web">' +
       window.icon('link-external', 14) + window.I18n.t(" 在浏览器打开仓库设置</button></div>");
 
     // ---- 绑定 ----
+    /* ---- 仓库功能开关（议题 / Projects / Wiki / Discussions）----
+       就放在原来那四行的位置：右侧从「已启用/已关闭」文字换成可点开关，
+       视觉沿用 .set-row + .switch，不新增 CSS、不新增页面。
+       只有仓库所有者（canEdit）才拿到开关，其它人仍是原来的静态行，
+       不摆点了没用的假按钮。 */
+    (function bindRepoToggles() {
+      var FIELD = {
+        has_issues:      { gql: 'hasIssuesEnabled',      rest: 'has_issues',   label: window.I18n.t('议题') },
+        has_projects:    { gql: 'hasProjectsEnabled',    rest: 'has_projects', label: 'Projects' },
+        has_wiki:        { gql: 'hasWikiEnabled',        rest: 'has_wiki',     label: 'Wiki' },
+        has_discussions: { gql: 'hasDiscussionsEnabled', rest: null,           label: 'Discussions' }
+      };
+      var MUT = 'mutation($input: UpdateRepositoryInput!){' +
+        ' updateRepository(input:$input){ repository{ id } } }';
+      function paint(row, on) {
+        row.setAttribute('data-on', on ? '1' : '0');
+        var sw = row.querySelector('.switch');
+        if (sw) sw.classList.toggle('on', on);
+        var sub = row.querySelector('.set-sub');
+        if (sub) sub.textContent = on ? window.I18n.t('已启用') : window.I18n.t('已关闭');
+      }
+      function apply(f, now) {
+        /* GraphQL 的 UpdateRepositoryInput 四项都收；REST PATCH /repos
+           只认前三项（没有 has_discussions），所以 GraphQL 失败时
+           对前三项降级到 REST，Discussions 如实报错并引导网页端。 */
+        if (window.API && window.API.graphql && repo.node_id) {
+          var input = { repositoryId: repo.node_id };
+          input[f.gql] = now;
+          return window.API.graphql(MUT, { input: input }).catch(function (e) {
+            if (!f.rest) throw e;
+            var b = {}; b[f.rest] = now;
+            return window.API.patch('/repos/' + repo.full_name, b);
+          });
+        }
+        if (f.rest) {
+          var body = {}; body[f.rest] = now;
+          return window.API.patch('/repos/' + repo.full_name, body);
+        }
+        return Promise.reject(new Error(window.I18n.t('需要前往网页端设置')));
+      }
+      UI.$$('[data-rt]', box).forEach(function (row) {
+        row.onclick = function () {
+          if (row.getAttribute('data-busy') === '1') return;   // 连点不叠请求
+          var f = FIELD[row.getAttribute('data-rt')];
+          if (!f) return;
+          var now = row.getAttribute('data-on') !== '1';       // 新状态，不是旧状态
+          row.setAttribute('data-busy', '1');
+          UI.loading(true);
+          apply(f, now).then(function () {
+            UI.loading(false); row.setAttribute('data-busy', '');
+            paint(row, now);
+            /* 清掉仓库缓存，下次进页面读到的是服务端新值 */
+            try { window.App.cacheDel('repo_' + repo.full_name); } catch (e) {
+    try{window.__diagJs&&window.__diagJs("page-repo.js",e)}catch(__diagIgnored){} }
+            UI.toast((now ? window.I18n.t('已开启 ') : window.I18n.t('已关闭 ')) + f.label);
+          }).catch(function (e) {
+            UI.loading(false); row.setAttribute('data-busy', '');
+            UI.toast(window.I18n.t('操作失败：') + (e && e.message ? e.message : ''));
+          });
+        };
+      });
+    })();
+
     var advBtn = UI.$('#s-adv', box);
     if (advBtn) advBtn.onclick = function () {
       window.Router.go('/' + repo.full_name + '/advanced');
@@ -6207,6 +6270,16 @@
   function setInfoRow(k, v) {
     return '<div class="set-row static"><span class="k">' + U.esc(k) + '</span>' +
       '<span class="v">' + U.esc(v) + '</span></div>';
+  }
+
+  /** 可就地切换的仓库功能行：右侧一枚开关，副行写当前状态。
+      不可编辑时退回静态文字行，不摆点了没反应的开关。 */
+  function setToggleRow(k, key, on, editable) {
+    var state = on ? window.I18n.t('已启用') : window.I18n.t('已关闭');
+    if (!editable) return setInfoRow(k, state);
+    return '<button class="set-row" data-rt="' + U.esc(key) + '" data-on="' + (on ? '1' : '0') + '">' +
+      '<span class="k">' + U.esc(k) + '<span class="set-sub">' + U.esc(state) + '</span></span>' +
+      '<span class="switch' + (on ? ' on' : '') + '"><span class="knob"></span></span></button>';
   }
 
   /** 统一的「在浏览器打开」：优先内置浏览器 */
