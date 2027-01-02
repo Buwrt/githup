@@ -3,9 +3,9 @@
   "apk": "https://github.com/Buwrt/githup/releases/download/v1.2.22/githup-v1.2.22.apk",
   "name": "githup v1.2.22",
   "published": "2027-01-02",
-  "size": 1463019,
-  "sha256": "a86f2723b6401e46f6d079d76bf329524264baa45a527b17df05785d7277ad31",
+  "size": 1457231,
+  "sha256": "d08a9bca74027151a1d90fa1546f8bac6ceb59729c18bf288003c9f1f726e980",
   "src_sha256": "6983a065964f24126ce3e264a53bf16be8ac8d529973f4bdd0708563cdaa9404",
-  "notes": "githup v1.2.22 / 1002022 · 本版加入多线程分片下载引擎与后端镜像目录（对齐 GitApps 算法）：bytes=0-0 探针确认 206 后 4 段并行、Content-Range 严格校验、镜像→直连逐线回退、换线旧分片作废不跨源拼接、APK zip 头校验；目录镜像匿名取自 api.github-store.org/v1/mirrors/list，失败回退 10 条硬编码镜像。令牌不进第三方：并行引擎无认证参数，带 Authorization 的私有附件跳过它走原有 DownloadManager 换道链。整体算法、UI 设计、guard 42 条均原样。",
+  "notes": "githup v1.2.22 · versionCode 1002022 · 软件名 githup（同版本换包）。本版在仓库设置「仓库信息」组就地加入议题 / Projects / Wiki / Discussions 四枚开关：前三项走仓库更新接口、Discussions 走 GraphQL updateRepository，需仓库管理员权限；GraphQL 失败时前三项降级 REST PATCH，Discussions 如实提示并提供网页端入口。非所有者仍为静态文字，不摆假开关。上一轮的渲染代统一取消、统一节拍器、搜索页 1.2.20 源码、文档 HTML 修复、UI 设计与整体算法全部保留。",
   "_说明": "更新检测的数据来源。App 会先查仓库的 Release，没有 Release 或取不到 APK 附件时读这个文件。apk 字段写 Release 附件直链（安装包不提交进仓库）。发新版本时改 version / apk / notes / size / sha256 / src_sha256 即可 —— 每次都必须是新包自己的值。历史上这里漏改过（版本号没变、值却是上一个包的），用户点「检查更新」会看到「你已是最新版本」，所以 size / sha256 一经改动就必须跟着重新对一遍。"
 }

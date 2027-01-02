@@ -2980,9 +2980,6 @@ public class JsBridge {
               未登录 / 没点 / 查询失败 都算「没点」。
             */
             final boolean starred = hasStarredSelf();
-            /* 匿名拉一次后端镜像目录（api.github-store.org/v1/mirrors/list）。
-               跑在线程池里、失败静默、10 分钟节流；后端不通就用 MIRRORS 那 10 条。 */
-            refreshMirrorCatalog();
             activity.runOnUiThread(() -> {
                 try {
                     ensureDownloadDir();
@@ -2998,18 +2995,6 @@ public class JsBridge {
                       注意这里仍然要算一次 isMirrorable，跟原来一样。
                     */
                     boolean allowMirror = DownloadChannels.isMirrorable(url);
-                    /*
-                      多线程分片（GitApps 那套算法）：只在「能用镜像 + 不带令牌」
-                      时启用。带 Authorization 的私有附件一律跳过本引擎 ——
-                      令牌只直连官方域名，绝不经过第三方镜像。
-                      引擎自己按「镜像→直连」逐条试；全失败会回到下面这条
-                      原有的 DownloadManager 换道链，整体算法不变。
-                    */
-                    if (allowMirror && !DownloadChannels.hasAuthHeader(headersJson)
-                            && startParallelDownload(url, name, sha, autoInstall,
-                                    dlCategory, candidateUrls(url, allowMirror))) {
-                        return;
-                    }
                     DlTask t = new DlTask(name, url, headersJson, userAgent, sha, autoInstall,
                             candidateUrls(url, allowMirror), dlCategory);
                     t.expectedBytes = expectedBytes;
@@ -3185,162 +3170,6 @@ public class JsBridge {
                             });
                         }
                     };
-    }
-
-    /* ═══════════ 后端镜像目录（匿名，不带令牌）═══════════
-       GitApps 的加速不是硬编码域名，而是先问后端目录再拼候选链。
-       这里照同一口径：GET /v1/mirrors/list，只发 User-Agent，
-       绝不附加 Authorization；失败/超时就返回空，10 条硬编码镜像照旧兜底。 */
-    private volatile java.util.List<String> catalogMirrors =
-            java.util.Collections.emptyList();
-    private volatile long catalogAt = 0L;
-    private static final long CATALOG_TTL_MS = 10L * 60L * 1000L;
-    private static final String CATALOG_URL =
-            "https://api.github-store.org/v1/mirrors/list";
-
-    private java.util.List<String> mirrorCatalog() {
-        java.util.List<String> c = catalogMirrors;
-        return c == null ? java.util.Collections.<String>emptyList() : c;
-    }
-
-    /** 只在线程池里调用；网络失败/后端不通一律静默，不影响下载。 */
-    private void refreshMirrorCatalog() {
-        try {
-            long now = System.currentTimeMillis();
-            if (now - catalogAt < CATALOG_TTL_MS) return;
-            java.net.HttpURLConnection c = null;
-            java.io.InputStream in = null;
-            try {
-                c = (java.net.HttpURLConnection) new java.net.URL(CATALOG_URL).openConnection();
-                c.setRequestMethod("GET");
-                c.setInstanceFollowRedirects(true);
-                c.setConnectTimeout(3000);
-                c.setReadTimeout(3000);
-                c.setRequestProperty("User-Agent", "githup-android");
-                c.setRequestProperty("Accept", "application/json");
-                int code = c.getResponseCode();
-                if (code < 200 || code >= 300) return;
-                in = c.getInputStream();
-                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int r;
-                while ((r = in.read(buf)) > 0) {
-                    bo.write(buf, 0, r);
-                    if (bo.size() > 128 * 1024) return;
-                }
-                java.util.List<String> got = DownloadChannels.parseMirrorCatalog(
-                        bo.toString("UTF-8"));
-                if (!got.isEmpty()) catalogMirrors = got;
-                catalogAt = now;
-            } finally {
-                if (in != null) { try { in.close(); } catch (Throwable ignored) { } }
-                if (c != null) c.disconnect();
-            }
-        } catch (Throwable e) {
-            Diag.caught(Diag.NATIVE, e);
-        }
-    }
-
-    /**
-     * 多线程分片下载（GitApps 算法）。
-     *
-     * 成功后复用限速通道同一套收尾：验 SHA/长度 → 搬去公共目录 → 装 APK。
-     * 失败则**回到原有的 DownloadManager 换道链**，不降级成直链、不改变待遇。
-     * 返回 true = 已接管这次下载，调用方不要再发车。
-     */
-    private boolean startParallelDownload(String url, String name, String sha,
-                                          boolean autoInstall, String category,
-                                          java.util.List<String> urls) {
-        try {
-            if (urls == null || urls.isEmpty()) return false;
-            ensureDownloadDir();
-            File dir = activity.getExternalFilesDir(null);
-            if (dir == null) dir = activity.getFilesDir();
-            File sub = new File(dir, dlRoot());
-            if (!sub.exists() && !sub.mkdirs()) return false;
-
-            long tid = throttledSeq.getAndDecrement();
-            File target = new File(sub, safeName(name));
-            TlTask t = new TlTask(tid, name, url, null, sha, autoInstall,
-                    target, category);
-            throttledTasks.put(tid, t);
-
-            final ParallelDownloader.CancelToken cancel =
-                    new ParallelDownloader.CancelToken();
-            Toast.makeText(activity,
-                    "开始下载 " + name + "（多线程分片，共 " + urls.size() + " 条路可自动切换）",
-                    Toast.LENGTH_SHORT).show();
-
-            ParallelDownloader.download(urls, target,
-                    ParallelDownloader.DEFAULT_CONNECTIONS,
-                    new ParallelDownloader.Listener() {
-                        @Override public void onProgress(long done, long total,
-                                                         long bps, String status) {
-                            t.done = done; t.total = total; t.bps = bps;
-                        }
-
-                        @Override public void onDone(File file, long bytes) {
-                            t.running = false;
-                            pool.execute(() -> {
-                                String bad = (sha != null && !sha.isEmpty())
-                                        ? verifyShaFile(file, sha)
-                                        : verifySize(file, t.total, bytes);
-                                if (bad != null) {
-                                    try { file.delete(); } catch (Throwable ignored) { }
-                                    activity.runOnUiThread(() -> {
-                                        throttledTasks.remove(t.id);
-                                        backToChannels(url, name, sha, autoInstall,
-                                                category, urls, "多线程分片校验没通过");
-                                    });
-                                    return;
-                                }
-                                String[] movedName = new String[1];
-                                boolean moved = moveToPublicDownloads(file, name,
-                                        category, movedName);
-                                if (moved && movedName[0] != null && !movedName[0].isEmpty()) {
-                                    t.outName = movedName[0];
-                                }
-                                activity.runOnUiThread(() -> {
-                                    throttledTasks.remove(t.id);
-                                    finishThrottled(t, true, bytes, null, moved);
-                                });
-                            });
-                        }
-
-                        @Override public void onFail(String reason) {
-                            t.running = false;
-                            activity.runOnUiThread(() -> {
-                                throttledTasks.remove(t.id);
-                                backToChannels(url, name, sha, autoInstall,
-                                        category, urls, reason);
-                            });
-                        }
-                    }, cancel);
-            startWatch();
-            return true;
-        } catch (Throwable e) {
-            Diag.caught(Diag.NATIVE, e);
-            return false;   // 起不来就退回原有换道链
-        }
-    }
-
-    /** 并行引擎失败后，原样回到 DownloadManager 候选链（整体算法不变）。 */
-    private void backToChannels(String url, String name, String sha,
-                                boolean autoInstall, String category,
-                                java.util.List<String> urls, String why) {
-        try {
-            Diag.n(Diag.DL, "多线程分片未走通，回到换道链：" + why);
-            DlTask t = new DlTask(name, url, null, null, sha, autoInstall,
-                    urls, safeCategory(category));
-            if (!startTask(t)) {
-                Toast.makeText(activity, "下载失败", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            startWatch();
-        } catch (Throwable e) {
-            Diag.caught(Diag.NATIVE, e);
-            Toast.makeText(activity, "下载失败", Toast.LENGTH_SHORT).show();
-        }
     }
 
     private void startThrottledDownload(String url, String name, String headersJson,
@@ -4259,9 +4088,6 @@ public class JsBridge {
      * 以及所有通道都走完了（那条长提示见下面 first 分支）。
      */
     private void switchChannel(DlTask t, String why, long bytes, boolean quiet) {
-        /* 这条通道实败 → 记进测速健康度，本次后续换道与下次发车都不再试它。
-           冷却是轮数制（测速循环里逐轮递减），免费镜像随时可能复活，不永久拉黑。 */
-        if (t.idx >= 0 && t.idx < t.urls.size()) markChannelFailed(t.urls.get(t.idx));
         DownloadManager dm = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
         /* ── 先把「已经拿到多少字节」问出来，再摘掉这个下载 ──
            摘掉之后 DownloadManager 就查不到了，顺序不能反。 */
@@ -4713,13 +4539,12 @@ public class JsBridge {
      *   STALL_LIMIT    —— 出过数据、后来不动了（半路卡死），8 秒；
      *   CONNECT_LIMIT  —— 从头到尾一个字节都没有（压根没连上），15 秒。
      *
-     * 原来是 15 秒：那是按「候选链里大部分镜像都活着」估的。第三方免费
-     * 镜像大面积变质后，19 条串起来最坏要等 5 分钟才走到直连，用户看到
-     * 的就是「0 B · 加速6」一直卡着。现在起步链已按测速健康度过滤，
-     * 剩下的都是近期验证能出字节的路，6 秒还握手不完基本可以判死，
-     * 让位给下一条更划算（弱网下直连仍有 STALL_LIMIT 与直连兜底保护）。
+     * 15 秒看着长，但这里是「连握手都没完成」的量级：DownloadManager 排队、
+     * DNS、TLS、镜像的 302 跳转都算在里面，直连 GitHub 在弱网下十几秒也正常。
+     * 反过来，超过 15 秒还没动静的通道基本没有抢救价值，
+     * 后面还有 5 条候选，早点让位更划算。
      */
-    private static final long CONNECT_LIMIT = 6_000;
+    private static final long CONNECT_LIMIT = 15_000;
 
     /**
      * 完成时「大小对不上多少才算坏包」。
@@ -5572,68 +5397,8 @@ public class JsBridge {
      * 用户手动挑过通道的话，把那条顶到最前 —— 这是「客户选择哪个就走
      * 哪个通道」的落点。没挑过（自动）就保持固定顺序。
      */
-    /* ═══════════ 下载候选链健康度（复用测速结果）═══════════
-     *
-     * 测速早就把「连不上 / 读不到字节」的通道记成 -1 或休眠，但以前
-     * candidateUrls 完全不看这份数据 —— 每次下载都把已确认死掉的镜像
-     * 再串行试一遍，每条最多等 15 秒。镜像清单有 19 条，最坏 5 分钟
-     * 才走到直连，表现就是「0 B · 加速6」卡着不动、以及「加速不加速」。
-     *
-     * 这里只做过滤与排序，不改换道算法本身：仍是同一条候选链、
-     * 同样的慢 / 卡死 / 超时三判据、同样的 Range 续传接管。
-     */
-    private static final int DL_MAX_CANDIDATES = 6;
-    private static final int DL_FAIL_COOL_ROUNDS = 3;
-
-    private List<String> rankHealthyCandidates(List<String> c) {
-        if (c == null || c.size() <= 1) return c;
-        final java.util.Map<String, Long> bps;
-        final java.util.Map<String, Integer> cool;
-        synchronized (probeLock) {
-            bps = new java.util.HashMap<>(probeBps);
-            cool = new java.util.HashMap<>(probeCool);
-        }
-        List<String> direct = new ArrayList<>(), good = new ArrayList<>(), unknown = new ArrayList<>();
-        for (String u : c) {
-            String k = DownloadChannels.channelKey(u);
-            if (DownloadChannels.DIRECT.equals(k)) { direct.add(u); continue; }
-            Integer cd = cool.get(k);
-            if (cd != null && cd > 0) continue;             // 休眠中的死链
-            Long v = bps.get(k);
-            if (v != null && v <= 0) continue;               // 测速判过不可用
-            (v != null && v > 0 ? good : unknown).add(u);
-        }
-        /* 有实测速度的按速度降序；没测过的保持原固定顺序排在中段 */
-        good.sort((a, b) -> {
-            Long x = bps.get(DownloadChannels.channelKey(a));
-            Long y = bps.get(DownloadChannels.channelKey(b));
-            return Long.compare(y == null ? 0 : y, x == null ? 0 : x);
-        });
-        List<String> out = new ArrayList<>();
-        int cap = DL_MAX_CANDIDATES - direct.size();
-        for (String u : good) { if (out.size() >= cap) break; out.add(u); }
-        for (String u : unknown) { if (out.size() >= cap) break; out.add(u); }
-        out.addAll(direct);        // 直连永远兜底，绝不因为「都没测过」被挤掉
-        return out.isEmpty() ? c : out;
-    }
-
-    /** 下载实败的通道记进健康度：比测速更有力，下次发车直接跳过 */
-    private void markChannelFailed(String builtUrl) {
-        if (builtUrl == null) return;
-        String k = DownloadChannels.channelKey(builtUrl);
-        if (DownloadChannels.DIRECT.equals(k)) return;   // 直连不拉黑，永远留兜底
-        synchronized (probeLock) {
-            probeBps.put(k, -1L);
-            probeFails.put(k, 0);
-            probeCool.put(k, DL_FAIL_COOL_ROUNDS);
-        }
-    }
-
     private List<String> candidateUrls(String url, boolean allowMirror) {
-        List<String> base = DownloadChannels.mergeCatalog(
-                DownloadChannels.candidates(url, allowMirror), mirrorCatalog(),
-                url, allowMirror);
-        List<String> c = rankHealthyCandidates(base);
+        List<String> c = DownloadChannels.candidates(url, allowMirror);
         String pref = readPreferredChannel();
         if (pref == null || pref.isEmpty() || c.size() <= 1) return c;
 
